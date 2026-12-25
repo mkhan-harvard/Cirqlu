@@ -40,6 +40,18 @@ export const onboardingSchema = z.object({
 export type OnboardingInput = z.input<typeof onboardingSchema>;
 export type OnboardingValues = z.output<typeof onboardingSchema>;
 
+export const bioSchema = z.string().trim().max(280, 'Keep your bio under 280 characters.');
+
+export const profileEditSchema = z.object({
+  displayName: displayNameSchema,
+  username: usernameSchema,
+  bio: bioSchema,
+  gradYear: gradYearSchema.optional(),
+});
+
+export type ProfileEditInput = z.input<typeof profileEditSchema>;
+export type ProfileEditValues = z.output<typeof profileEditSchema>;
+
 /** Domain part of an email address, lowercased, or null. Mirrors public.email_domain(). */
 export function emailDomain(email: string): string | null {
   const match = /^[^@\s]+@([^@\s]+\.[^@\s]+)$/.exec(email.trim());

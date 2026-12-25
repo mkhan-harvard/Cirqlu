@@ -28,6 +28,14 @@ export function formatPrice(cents: number): string {
   return cents % 100 === 0 ? wholeDollars.format(cents / 100) : withCents.format(cents / 100);
 }
 
+/** Cents as an editable price field value: 2500 -> "25", 2550 -> "25.50". */
+export function centsToInput(cents: number): string {
+  assertCents(cents);
+  const dollars = Math.floor(cents / 100);
+  const rest = cents % 100;
+  return rest === 0 ? String(dollars) : `${dollars}.${String(rest).padStart(2, '0')}`;
+}
+
 /**
  * Parses what a person types into a price field ("25", "$25.5", "1,250.00") into cents.
  * Returns null for anything that isn't a valid, non-negative amount with at most 2 decimals.

@@ -12,7 +12,7 @@ The build plan, with the reasoning behind each decision, is in [docs/plan.md](do
 | Phase | Scope                                                                  | State       |
 | ----- | ---------------------------------------------------------------------- | ----------- |
 | 0     | Monorepo, CI, campus sign-up gate, email-code sign-in, onboarding      | Done        |
-| 1     | Shops, listings with photos, feed, search, favorites                   | Not started |
+| 1     | Shops, listings with photos, feed, search, favorites                   | Done        |
 | 2     | Chat, offers, service time requests, push notifications                | Not started |
 | 3     | Payments and Buyer Protection (Stripe Connect), handoff codes, payouts | Not started |
 | 4     | Reports, blocking, moderation, admin console                           | Not started |
@@ -23,13 +23,16 @@ The build plan, with the reasoning behind each decision, is in [docs/plan.md](do
 
 ```
 apps/mobile/                 Expo app (iOS, Android; web is used for automated tests)
-  src/app/                   Screens (Expo Router): (auth)/, onboarding, (tabs)/
-  src/components/ui/         Base components: Text, Button, TextField, Screen, ...
-  src/features/              Data hooks per feature (auth, profile, ...)
+  src/app/                   Screens (Expo Router): (auth)/, onboarding, (tabs)/, listing/[id],
+                             user/[id], shop/[slug], account/ (your listings, saved, editors)
+  src/components/ui/         Base components: Text, Button, TextField, Chip, Screen, ...
+  src/components/listings/   Listing card and grid, listing form, photo picker, filter sheet
+  src/features/              Data hooks per feature (auth, profile, listings, shops, media)
   src/lib/                   Supabase client, encrypted session storage, error messages
   src/theme/                 Colors, spacing, type scale
-packages/shared/             Zod schemas, money helpers, generated database types
-packages/integration-tests/  Tests against a running local Supabase (auth hooks, OTP, JWT)
+  e2e/                       Playwright tests that drive the web build against local Supabase
+packages/shared/             Zod schemas, money and time helpers, generated database types
+packages/integration-tests/  Tests against a running local Supabase (auth hooks, OTP, JWT, storage)
 supabase/
   migrations/                Schema, row-level security, SQL functions
   tests/database/            pgTAP tests
@@ -78,7 +81,9 @@ Sign in with any address on a seeded campus domain, such as `you@demo.edu` or
 <http://127.0.0.1:54324>. Other domains are refused and offered the waitlist.
 
 Seeded accounts: `alex@demo.edu`, `sam@demo.edu` (Demo University) and
-`jordan@college.harvard.edu` (Harvard).
+`jordan@college.harvard.edu` (Harvard). Demo University has five listings, including Sam's
+shop (`/shop/sams-cuts`); Harvard has two. Seeded listings have no photos, so the app shows
+a category tile in their place.
 
 ## Scripts
 
@@ -95,9 +100,11 @@ Seeded accounts: `alex@demo.edu`, `sam@demo.edu` (Demo University) and
 | `pnpm db:lint`                                             | Check SQL functions with plpgsql_check                               |
 | `pnpm db:types`                                            | Regenerate `packages/shared/src/database.types.ts` after a migration |
 | `pnpm db:stop`                                             | Stop local Supabase                                                  |
-| `pnpm --filter @cirqlu/integration-tests test:integration` | Auth tests against local Supabase                                    |
+| `pnpm --filter @cirqlu/integration-tests test:integration` | Auth and photo-storage tests against local Supabase                  |
+| `pnpm --filter @cirqlu/mobile e2e`                         | Playwright tests on the web build (needs `pnpm db:start` and `.env`) |
 
-CI (`.github/workflows/ci.yml`) runs all of these on every push.
+CI (`.github/workflows/ci.yml`) runs the checks and tests above on every push. The end-to-end tests start
+the Expo dev server themselves, or reuse one already running on port 8081.
 
 ## How sign-up is restricted
 
@@ -122,3 +129,19 @@ values ('Example University', 'example', '{example.edu}', 'America/New_York');
 ```
 
 Add a row to `public.fee_schedules` for it as well (buyer fee, promotion fee, protection window).
+
+## How listings are protected
+
+- A trigger on `listings` sets `campus_id` and `seller_id` from the signed-in user, whatever the
+  app sends, and checks that the category matches the kind (item or service) and that
+  item-only and service-only fields are used correctly.
+- The same trigger allows only these status changes: draft → active or archived, active →
+  archived or sold, and archived → active. A sold listing can't be edited. Orders (Phase 3)
+  will be the only way to set `reserved`.
+- Row-level security shows other students only active, reserved and sold listings on their own
+  campus. Sellers see all of their own listings; favorites are visible only to their owner.
+- `search_listings` runs under the caller's row-level security. It combines full-text search
+  with trigram matching on titles, so a typo such as "calclus" still finds calculus tutoring.
+- Photos go in public buckets under a folder named after the uploader's user id; storage
+  policies refuse writes anywhere else. The app resizes listing photos before upload: 1600 px
+  for the full image and a 400 px thumbnail for cards.

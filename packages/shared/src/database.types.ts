@@ -37,6 +37,74 @@ export type Database = {
         };
         Relationships: [];
       };
+      categories: {
+        Row: {
+          created_at: string;
+          icon: string;
+          id: string;
+          is_active: boolean;
+          kind: Database['public']['Enums']['listing_kind'];
+          name: string;
+          slug: string;
+          sort_order: number;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          icon: string;
+          id?: string;
+          is_active?: boolean;
+          kind: Database['public']['Enums']['listing_kind'];
+          name: string;
+          slug: string;
+          sort_order?: number;
+        };
+        Update: {
+          created_at?: string;
+          icon?: string;
+          id?: string;
+          is_active?: boolean;
+          kind?: Database['public']['Enums']['listing_kind'];
+          name?: string;
+          slug?: string;
+          sort_order?: number;
+        };
+        Relationships: [];
+      };
+      favorites: {
+        Row: {
+          created_at: string;
+          listing_id: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          listing_id: string;
+          user_id?: string;
+        };
+        Update: {
+          created_at?: string;
+          listing_id?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'favorites_listing_id_fkey';
+            columns: ['listing_id'];
+            isOneToOne: false;
+            referencedRelation: 'listings';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'favorites_user_id_fkey';
+            columns: ['user_id'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       fee_schedules: {
         Row: {
           buyer_fee_bps: number;
@@ -75,6 +143,162 @@ export type Database = {
             columns: ['campus_id'];
             isOneToOne: false;
             referencedRelation: 'campuses';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      listing_media: {
+        Row: {
+          created_at: string;
+          height: number | null;
+          id: string;
+          listing_id: string;
+          path: string;
+          position: number;
+          thumb_path: string;
+          width: number | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          height?: number | null;
+          id?: string;
+          listing_id: string;
+          path: string;
+          position?: number;
+          thumb_path: string;
+          width?: number | null;
+        };
+        Update: {
+          created_at?: string;
+          height?: number | null;
+          id?: string;
+          listing_id?: string;
+          path?: string;
+          position?: number;
+          thumb_path?: string;
+          width?: number | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'listing_media_listing_id_fkey';
+            columns: ['listing_id'];
+            isOneToOne: false;
+            referencedRelation: 'listings';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      listings: {
+        Row: {
+          bumped_at: string | null;
+          campus_id: string;
+          category_id: string;
+          condition: Database['public']['Enums']['item_condition'] | null;
+          cover_thumb_path: string | null;
+          created_at: string;
+          description: string;
+          duration_minutes: number | null;
+          favorites_count: number;
+          id: string;
+          kind: Database['public']['Enums']['listing_kind'];
+          location_note: string | null;
+          negotiable: boolean;
+          photo_count: number;
+          price_cents: number;
+          price_unit: Database['public']['Enums']['price_unit'];
+          published_at: string | null;
+          quantity: number;
+          search: unknown;
+          seller_id: string;
+          shop_id: string | null;
+          sold_at: string | null;
+          status: Database['public']['Enums']['listing_status'];
+          title: string;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          bumped_at?: string | null;
+          campus_id?: string;
+          category_id: string;
+          condition?: Database['public']['Enums']['item_condition'] | null;
+          cover_thumb_path?: string | null;
+          created_at?: string;
+          description?: string;
+          duration_minutes?: number | null;
+          favorites_count?: number;
+          id?: string;
+          kind: Database['public']['Enums']['listing_kind'];
+          location_note?: string | null;
+          negotiable?: boolean;
+          photo_count?: number;
+          price_cents: number;
+          price_unit?: Database['public']['Enums']['price_unit'];
+          published_at?: string | null;
+          quantity?: number;
+          search?: unknown;
+          seller_id?: string;
+          shop_id?: string | null;
+          sold_at?: string | null;
+          status?: Database['public']['Enums']['listing_status'];
+          title: string;
+          updated_at?: string;
+        };
+        Update: {
+          bumped_at?: string | null;
+          campus_id?: string;
+          category_id?: string;
+          condition?: Database['public']['Enums']['item_condition'] | null;
+          cover_thumb_path?: string | null;
+          created_at?: string;
+          description?: string;
+          duration_minutes?: number | null;
+          favorites_count?: number;
+          id?: string;
+          kind?: Database['public']['Enums']['listing_kind'];
+          location_note?: string | null;
+          negotiable?: boolean;
+          photo_count?: number;
+          price_cents?: number;
+          price_unit?: Database['public']['Enums']['price_unit'];
+          published_at?: string | null;
+          quantity?: number;
+          search?: unknown;
+          seller_id?: string;
+          shop_id?: string | null;
+          sold_at?: string | null;
+          status?: Database['public']['Enums']['listing_status'];
+          title?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'listings_campus_id_fkey';
+            columns: ['campus_id'];
+            isOneToOne: false;
+            referencedRelation: 'campuses';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'listings_category_id_fkey';
+            columns: ['category_id'];
+            isOneToOne: false;
+            referencedRelation: 'categories';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'listings_seller_id_fkey';
+            columns: ['seller_id'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'listings_shop_id_fkey';
+            columns: ['shop_id'];
+            isOneToOne: false;
+            referencedRelation: 'shops';
             referencedColumns: ['id'];
           },
         ];
@@ -187,6 +411,64 @@ export type Database = {
           },
         ];
       };
+      shops: {
+        Row: {
+          about: string | null;
+          banner_path: string | null;
+          campus_id: string;
+          created_at: string;
+          id: string;
+          is_active: boolean;
+          logo_path: string | null;
+          name: string;
+          owner_id: string;
+          slug: string;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          about?: string | null;
+          banner_path?: string | null;
+          campus_id?: string;
+          created_at?: string;
+          id?: string;
+          is_active?: boolean;
+          logo_path?: string | null;
+          name: string;
+          owner_id?: string;
+          slug: string;
+          updated_at?: string;
+        };
+        Update: {
+          about?: string | null;
+          banner_path?: string | null;
+          campus_id?: string;
+          created_at?: string;
+          id?: string;
+          is_active?: boolean;
+          logo_path?: string | null;
+          name?: string;
+          owner_id?: string;
+          slug?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'shops_campus_id_fkey';
+            columns: ['campus_id'];
+            isOneToOne: false;
+            referencedRelation: 'campuses';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'shops_owner_id_fkey';
+            columns: ['owner_id'];
+            isOneToOne: true;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       signup_allowlist: {
         Row: {
           campus_id: string | null;
@@ -287,13 +569,68 @@ export type Database = {
       email_domain: { Args: { p_email: string }; Returns: string };
       hook_before_user_created: { Args: { event: Json }; Returns: Json };
       is_active_user: { Args: Record<PropertyKey, never>; Returns: boolean };
+      is_api_request: { Args: Record<PropertyKey, never>; Returns: boolean };
       is_staff: { Args: Record<PropertyKey, never>; Returns: boolean };
       join_waitlist: { Args: { p_email: string; p_school_name?: string }; Returns: undefined };
+      listing_search_vector: {
+        Args: { p_category_id: string; p_description: string; p_title: string };
+        Returns: unknown;
+      };
+      search_listings: {
+        Args: {
+          p_category_id?: string;
+          p_conditions?: Database['public']['Enums']['item_condition'][];
+          p_kind?: Database['public']['Enums']['listing_kind'];
+          p_limit?: number;
+          p_max_price_cents?: number;
+          p_min_price_cents?: number;
+          p_offset?: number;
+          p_query?: string;
+          p_sort?: string;
+        };
+        Returns: {
+          bumped_at: string | null;
+          campus_id: string;
+          category_id: string;
+          condition: Database['public']['Enums']['item_condition'] | null;
+          cover_thumb_path: string | null;
+          created_at: string;
+          description: string;
+          duration_minutes: number | null;
+          favorites_count: number;
+          id: string;
+          kind: Database['public']['Enums']['listing_kind'];
+          location_note: string | null;
+          negotiable: boolean;
+          photo_count: number;
+          price_cents: number;
+          price_unit: Database['public']['Enums']['price_unit'];
+          published_at: string | null;
+          quantity: number;
+          search: unknown;
+          seller_id: string;
+          shop_id: string | null;
+          sold_at: string | null;
+          status: Database['public']['Enums']['listing_status'];
+          title: string;
+          updated_at: string;
+        }[];
+        SetofOptions: {
+          from: '*';
+          to: 'listings';
+          isOneToOne: false;
+          isSetofReturn: true;
+        };
+      };
       valid_domains: { Args: { p_domains: string[] }; Returns: boolean };
     };
     Enums: {
       account_status: 'active' | 'suspended' | 'banned';
       app_role: 'user' | 'moderator' | 'admin';
+      item_condition: 'new' | 'like_new' | 'good' | 'fair' | 'poor';
+      listing_kind: 'item' | 'service';
+      listing_status: 'draft' | 'active' | 'reserved' | 'sold' | 'archived';
+      price_unit: 'each' | 'session' | 'hour';
     };
     CompositeTypes: {
       [_ in never]: never;
@@ -407,6 +744,10 @@ export const Constants = {
     Enums: {
       account_status: ['active', 'suspended', 'banned'],
       app_role: ['user', 'moderator', 'admin'],
+      item_condition: ['new', 'like_new', 'good', 'fair', 'poor'],
+      listing_kind: ['item', 'service'],
+      listing_status: ['draft', 'active', 'reserved', 'sold', 'archived'],
+      price_unit: ['each', 'session', 'hour'],
     },
   },
 } as const;

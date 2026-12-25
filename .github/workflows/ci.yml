@@ -31,9 +31,9 @@ jobs:
       - run: pnpm test
 
   database:
-    name: Database and auth tests
+    name: Database, integration and browser tests
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v5
       - uses: pnpm/action-setup@v4
@@ -52,5 +52,22 @@ jobs:
         run: pnpm db:lint
       - name: pgTAP tests (RLS, hooks, RPCs)
         run: pnpm db:test
-      - name: Auth integration tests (sign-up gate, email code, JWT claims)
+      - name: Integration tests (sign-up gate, email code, JWT claims, photo storage)
         run: pnpm --filter @cirqlu/integration-tests test:integration
+      - name: Install the browser for end-to-end tests
+        run: pnpm --filter @cirqlu/mobile exec playwright install --with-deps chromium
+      - name: End-to-end tests (Expo web build against local Supabase)
+        run: |
+          # The example holds the Supabase CLI's fixed local URL and key, nothing secret.
+          cp apps/mobile/.env.example apps/mobile/.env
+          pnpm --filter @cirqlu/mobile e2e
+      - name: Keep screenshots of failed end-to-end tests
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-results
+          path: |
+            apps/mobile/test-results
+            apps/mobile/playwright-report
+          if-no-files-found: ignore
+          retention-days: 7

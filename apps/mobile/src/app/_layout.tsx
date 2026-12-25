@@ -90,9 +90,20 @@ function RootNavigator() {
       </Stack.Protected>
       <Stack.Protected guard={!!session && onboarded}>
         <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="listing/[id]/index" options={{ ...pushed, title: '' }} />
+        <Stack.Screen name="listing/[id]/edit" options={{ ...pushed, title: 'Edit listing' }} />
+        <Stack.Screen name="user/[id]" options={{ ...pushed, title: '' }} />
+        <Stack.Screen name="shop/[slug]" options={{ ...pushed, title: '' }} />
+        <Stack.Screen name="account/listings" options={{ ...pushed, title: 'Your listings' }} />
+        <Stack.Screen name="account/saved" options={{ ...pushed, title: 'Saved' }} />
+        <Stack.Screen name="account/profile" options={{ ...pushed, title: 'Edit profile' }} />
+        <Stack.Screen name="account/shop" options={{ ...pushed, title: 'Your shop' }} />
       </Stack.Protected>
     </Stack>
   );
 }
+
+/** Screens pushed on top of the tabs get a header with a back button. */
+const pushed = { headerShown: true, headerBackTitle: 'Back', headerShadowVisible: false } as const;
 
 const styles = StyleSheet.create({ fill: { flex: 1 } });

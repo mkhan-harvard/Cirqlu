@@ -36,7 +36,15 @@
           "imageWidth": 76
         }
       ],
-      "expo-secure-store"
+      "expo-secure-store",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Cirqlu uses your photos so you can add pictures to your listings, shop and profile.",
+          "cameraPermission": "Cirqlu uses the camera so you can take pictures of what you are selling.",
+          "microphonePermission": false
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

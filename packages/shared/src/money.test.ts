@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { formatMoney, formatPrice, parseDollarsToCents } from './money';
+import { centsToInput, formatMoney, formatPrice, parseDollarsToCents } from './money';
 
 describe('formatMoney', () => {
   it('always shows cents', () => {
@@ -20,6 +20,18 @@ describe('formatPrice', () => {
     expect(formatPrice(2500)).toBe('$25');
     expect(formatPrice(2550)).toBe('$25.50');
     expect(formatPrice(5)).toBe('$0.05');
+  });
+});
+
+describe('centsToInput', () => {
+  it('formats cents for a price field, round-tripping through the parser', () => {
+    expect(centsToInput(2500)).toBe('25');
+    expect(centsToInput(2550)).toBe('25.50');
+    expect(centsToInput(5)).toBe('0.05');
+    expect(centsToInput(0)).toBe('0');
+    for (const cents of [0, 1, 99, 100, 2550, 1_000_000]) {
+      expect(parseDollarsToCents(centsToInput(cents))).toBe(cents);
+    }
   });
 });
 

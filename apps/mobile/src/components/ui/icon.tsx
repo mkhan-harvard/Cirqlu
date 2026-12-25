@@ -37,9 +37,42 @@ const icons = {
   scissors: { ios: 'scissors', android: 'content_cut', web: 'content_cut' },
   lock: { ios: 'lock', android: 'lock', web: 'lock' },
   star: { ios: 'star.fill', android: 'star', web: 'star' },
+  // Listing and shop actions.
+  heart: { ios: 'heart', android: 'favorite_border', web: 'favorite_border' },
+  heartFilled: { ios: 'heart.fill', android: 'favorite', web: 'favorite' },
+  share: { ios: 'square.and.arrow.up', android: 'share', web: 'share' },
+  edit: { ios: 'pencil', android: 'edit', web: 'edit' },
+  trash: { ios: 'trash', android: 'delete', web: 'delete' },
+  addPhoto: { ios: 'photo.badge.plus', android: 'add_photo_alternate', web: 'add_photo_alternate' },
+  close: { ios: 'xmark', android: 'close', web: 'close' },
+  filter: { ios: 'slider.horizontal.3', android: 'tune', web: 'tune' },
+  storefront: { ios: 'storefront', android: 'storefront', web: 'storefront' },
+  clock: { ios: 'clock', android: 'schedule', web: 'schedule' },
+  location: { ios: 'mappin.and.ellipse', android: 'location_on', web: 'location_on' },
+  archive: { ios: 'archivebox', android: 'inventory_2', web: 'inventory_2' },
+  plus: { ios: 'plus', android: 'add', web: 'add' },
+  history: { ios: 'clock.arrow.circlepath', android: 'history', web: 'history' },
+  soldOut: { ios: 'checkmark.seal', android: 'verified', web: 'verified' },
+  // Categories: the keys match categories.icon in the database.
+  furniture: { ios: 'sofa', android: 'chair', web: 'chair' },
+  textbooks: { ios: 'book.closed', android: 'menu_book', web: 'menu_book' },
+  electronics: { ios: 'laptopcomputer', android: 'devices', web: 'devices' },
+  clothing: { ios: 'tshirt', android: 'checkroom', web: 'checkroom' },
+  kitchen: { ios: 'cup.and.saucer', android: 'coffee', web: 'coffee' },
+  bike: { ios: 'bicycle', android: 'pedal_bike', web: 'pedal_bike' },
+  ticket: { ios: 'ticket', android: 'confirmation_number', web: 'confirmation_number' },
+  other: { ios: 'square.grid.2x2', android: 'category', web: 'category' },
+  tutoring: { ios: 'graduationcap', android: 'school', web: 'school' },
+  moving: { ios: 'shippingbox', android: 'local_shipping', web: 'local_shipping' },
+  camera: { ios: 'camera', android: 'photo_camera', web: 'photo_camera' },
+  tech: { ios: 'wrench.and.screwdriver', android: 'build', web: 'build' },
 } satisfies Record<string, SymbolViewProps['name']>;
 
 export type IconName = keyof typeof icons;
+
+export function isIconName(value: string): value is IconName {
+  return Object.prototype.hasOwnProperty.call(icons, value);
+}
 
 export type IconProps = {
   name: IconName;

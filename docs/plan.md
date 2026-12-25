@@ -4,7 +4,7 @@
 
 College students buy and sell with each other through group chats, Facebook Marketplace and Venmo. None of these checks that the other person is a student, there is no payment protection, and scams are common. Cirqlu is a marketplace open only to verified students at one college. It has profiles and shops, item and service listings (furniture, textbooks, haircuts, tutoring) and chat with offers. Payments are held until the buyer has the item or the service is done. Revenue comes from a buyer protection fee on every purchase, from promoted listings and from Google AdMob ads.
 
-The repo (`mkhan-harvard/Cirqlu`) is empty (no commits), so this is a greenfield build with nothing to reuse. Decisions made with you:
+The repo (`mkhan-harvard/Cirqlu`) started empty, so this is a greenfield build. Progress is tracked in the README's status table. Decisions made with you:
 
 - iOS + Android app built with **Expo (React Native + TypeScript)**, plus a small **Next.js admin console**.
 - **Supabase** backend: Postgres, Auth, Storage, Realtime, Edge Functions.
@@ -133,7 +133,7 @@ All money is stored as integer cents (USD). Keys are UUIDs, and every table has 
 
 Each phase ends with its tests passing, a commit and a push.
 
-**Phase 0: Foundations**
+**Phase 0: Foundations (done)**
 
 - Set up the monorepo, CI, and lint/typecheck/test scripts.
 - Run `supabase init`. Write migration 0001: campuses, profiles, fee_schedules, waitlist, the Before User Created hook, the Custom Access Token hook, and the new-user trigger that creates the profile.
@@ -141,11 +141,16 @@ Each phase ends with its tests passing, a commit and a push.
 - Seed the pilot campus and a demo campus.
 - _Done when:_ a non-campus email is rejected, a campus email signs in and lands on the right campus, and the pgTAP tests pass.
 
-**Phase 1: Marketplace core**
+**Phase 1: Marketplace core (done)**
 
-- Migration 0002: shops, categories, listings, media, favorites, search (tsvector + pg_trgm), storage buckets and policies.
-- App: campus feed, categories, search with filters, listing page, create/edit listing (item or service, with photos), profile and shop pages with editors, favorites, mark sold/archive.
-- _Done when:_ listings with photos can be created and found through search, and RLS tests show another campus can't see them.
+- Migration 0002 (`20261225224500_listings_shops_search.sql`): categories (seeded), shops, listings, listing media, favorites, `search_listings` (full-text search plus trigram matching for typos), storage buckets and their policies.
+- App: Home feed with an Items/Services toggle and category chips; Search with filters and recent searches; one Sell form for items and services with up to 10 photos; listing page with save and share, plus edit, publish, mark sold, archive, relist and delete-draft for the owner; user and shop pages; Me tab with your listings, saved listings, the profile editor (avatar upload) and the shop editor.
+- Tests: pgTAP for listings, shops, favorites, search and storage policies (129 assertions across both test files); integration tests for photo storage and listing visibility; Jest for the listing card, form, filters and upload helpers; four Playwright tests in `apps/mobile/e2e/`, which CI runs against the web build.
+- Changes from the original plan:
+  - Search pages by offset, not by keyset. The relevance and price sorts have no unique key to resume from, so the app asks for the next offset and drops any listing it already shows. A listing posted while someone scrolls shifts rows down a page, and the de-duplication absorbs it. If a listing earlier in the results goes away mid-scroll, the next page can skip one row until the next refresh.
+  - Photo upload has one implementation for phones and web, with no `.web.ts` variant. expo-image-manipulator returns the resized JPEG as base64 on both platforms, and the app uploads the decoded bytes.
+  - `listings.seller_id`, `listings.campus_id`, `shops.owner_id` and `shops.campus_id` default to the signed-in user's values, so the generated insert types don't ask the app for them. The triggers still overwrite whatever the app sends.
+- _Done when:_ listings with photos can be created and found through search, and RLS tests show another campus can't see them. Met: the end-to-end test posts a photo listing, finds it from a classmate's account and confirms another campus gets no result.
 
 **Phase 2: Chat, offers, booking requests, notifications**
 
@@ -195,7 +200,7 @@ Each phase ends with its tests passing, a commit and a push.
   - Stripe test mode with `stripe listen --forward-to <local webhook URL>`.
   - Test cards for success, 3DS, decline and dispute.
   - Connect Express test onboarding.
-- **CI:** GitHub Actions runs lint, typecheck, unit tests and `supabase test db` on every push.
+- **CI:** GitHub Actions runs format, lint, typecheck and unit tests, then starts local Supabase and runs the database type-drift check, SQL lint, pgTAP, integration tests and the Playwright tests on every push.
 
 ## Accounts you'll need, and when
 

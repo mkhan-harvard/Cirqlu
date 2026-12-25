@@ -1,28 +1,119 @@
+import { useRouter } from 'expo-router';
+import { useMemo, useState } from 'react';
 import { View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { Badge, EmptyState, Logo, Screen, Text } from '@/components/ui';
+import type { ListingKind } from '@cirqlu/shared';
+
+import { CategoryChips } from '@/components/listings/category-chips';
+import { ListingGrid } from '@/components/listings/listing-grid';
+import {
+  Badge,
+  EmptyState,
+  ErrorState,
+  IconButton,
+  LoadingState,
+  Logo,
+  SegmentedControl,
+  Text,
+} from '@/components/ui';
+import { useListingSearch } from '@/features/listings/queries';
 import { useMyProfile } from '@/features/profile/queries';
+import { friendlyError } from '@/lib/errors';
+import { usePullToRefresh } from '@/lib/use-pull-to-refresh';
 import { useTheme } from '@/theme';
 
+const kinds = [
+  { value: 'item', label: 'Items' },
+  { value: 'service', label: 'Services' },
+] as const;
+
 export default function HomeScreen() {
-  const { spacing } = useTheme();
+  const router = useRouter();
+  const { colors, spacing } = useTheme();
   const { data: profile } = useMyProfile();
   const firstName = profile?.display_name.split(' ')[0] ?? '';
 
-  return (
-    <Screen edges={['top']}>
-      <View style={{ gap: spacing.sm }}>
+  const [kind, setKind] = useState<ListingKind>('item');
+  const [categoryId, setCategoryId] = useState<string | null>(null);
+  const params = useMemo(
+    () => ({ kind, sort: 'newest' as const, ...(categoryId ? { categoryId } : {}) }),
+    [kind, categoryId],
+  );
+  const feed = useListingSearch(params);
+  const { refreshing, onRefresh } = usePullToRefresh(feed.refetch);
+
+  const header = (
+    <View style={{ gap: spacing.lg, paddingTop: spacing.lg, paddingBottom: spacing.xl }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
         <Logo size={24} />
+        <View style={{ flex: 1 }} />
+        <IconButton
+          icon="search"
+          label="Search"
+          onPress={() => router.navigate('/search')}
+          testID="home-search"
+        />
+      </View>
+      <View style={{ gap: spacing.xs }}>
         <Text variant="title">Hi {firstName}</Text>
         {profile?.campus ? (
           <Badge label={profile.campus.name} tone="primary" icon="school" />
         ) : null}
       </View>
-      <EmptyState
-        icon="tag"
-        title="Nothing listed yet"
-        body="When classmates post items and services, they'll show up here."
+      <SegmentedControl
+        options={kinds}
+        value={kind}
+        onChange={(next) => {
+          setKind(next);
+          setCategoryId(null);
+        }}
+        testID="feed-kind"
       />
-    </Screen>
+      <CategoryChips
+        kind={kind}
+        value={categoryId}
+        onChange={setCategoryId}
+        allLabel="All"
+        testID="feed-category"
+      />
+    </View>
+  );
+
+  const empty = feed.isPending ? (
+    <View style={{ paddingVertical: spacing.xxxl }}>
+      <LoadingState />
+    </View>
+  ) : feed.isError ? (
+    <ErrorState message={friendlyError(feed.error)} onRetry={() => void feed.refetch()} />
+  ) : (
+    <EmptyState
+      icon={kind === 'item' ? 'tag' : 'scissors'}
+      title={categoryId ? 'Nothing here yet' : kind === 'item' ? 'No items yet' : 'No services yet'}
+      body={
+        kind === 'item'
+          ? 'When classmates post things for sale, they show up here.'
+          : 'Haircuts, tutoring, moving help: when classmates offer services, they show up here.'
+      }
+      actionLabel="Post a listing"
+      onAction={() => router.navigate('/sell')}
+    />
+  );
+
+  return (
+    <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: colors.background }}>
+      <ListingGrid
+        listings={feed.data ?? []}
+        header={header}
+        empty={empty}
+        onEndReached={() => {
+          if (feed.hasNextPage && !feed.isFetchingNextPage) void feed.fetchNextPage();
+        }}
+        loadingMore={feed.isFetchingNextPage}
+        refreshing={refreshing}
+        onRefresh={onRefresh}
+        testID="feed"
+      />
+    </SafeAreaView>
   );
 }

@@ -67,3 +67,56 @@ update public.profiles as p
     ('10000000-0000-4000-8000-000000000003'::uuid, 'Jordan Lee', 'jordan', 2026::smallint, null)
   ) as v (id, display_name, username, grad_year, bio)
  where p.id = v.id;
+
+-- Shops and listings --------------------------------------------------------------------
+-- Inserted directly, so they skip the rules the app is held to (items without photos can
+-- be live here). The app shows a category tile when a listing has no photo.
+insert into public.shops (id, owner_id, name, slug, about) values
+  ('20000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000002',
+   'Sam''s Cuts', 'sams-cuts',
+   'Fades, tapers and lineups in the Student Union. Weekends only, message me to book.');
+
+insert into public.listings (
+  seller_id, shop_id, kind, category_id, title, description, price_cents, price_unit,
+  condition, negotiable, duration_minutes, location_note, status, published_at
+)
+select
+  v.seller_id, v.shop_id, v.kind::public.listing_kind, c.id, v.title, v.description,
+  v.price_cents, v.price_unit::public.price_unit, v.condition::public.item_condition,
+  v.negotiable, v.duration_minutes, v.location_note, 'active', now() - v.age
+from (values
+  -- Demo University
+  ('10000000-0000-4000-8000-000000000002'::uuid, '20000000-0000-4000-8000-000000000001'::uuid,
+   'service', 'hair-beauty', 'Fade, taper or lineup',
+   'Clean fades and tapers with clippers and scissors. Bring a reference photo if you have one.',
+   2000, 'session', null, false, 45, 'Student Union, lower level', interval '2 hours'),
+  ('10000000-0000-4000-8000-000000000002', null,
+   'service', 'tutoring', 'Calculus I and II tutoring',
+   'Math major, TA for Calc II last spring. Problem sets, exam prep, office-hours style.',
+   2500, 'hour', null, true, 60, 'Library study rooms', interval '1 day'),
+  ('10000000-0000-4000-8000-000000000001', null,
+   'item', 'dorm-kitchen', 'Mini fridge, 3.2 cu ft',
+   'Works perfectly, has a freezer compartment. Defrosted and cleaned. Pick up from East Hall.',
+   6000, 'each', 'like_new', true, null, 'East Hall', interval '3 hours'),
+  ('10000000-0000-4000-8000-000000000001', null,
+   'item', 'textbooks', 'Intro to Psychology textbook, 9th edition',
+   'Some highlighting in the first three chapters. No missing pages.',
+   3500, 'each', 'good', true, null, null, interval '2 days'),
+  ('10000000-0000-4000-8000-000000000001', null,
+   'item', 'furniture', 'Desk chair with lumbar support',
+   'Adjustable height. One armrest is a little loose.',
+   2500, 'each', 'fair', true, null, null, interval '5 days'),
+  -- Harvard
+  ('10000000-0000-4000-8000-000000000003', null,
+   'item', 'electronics', 'Desk lamp with USB charging',
+   'LED, three brightness levels, USB port in the base.',
+   1000, 'each', 'good', false, null, 'Smith Campus Center', interval '6 hours'),
+  ('10000000-0000-4000-8000-000000000003', null,
+   'item', 'bikes', 'Road bike, 54 cm frame',
+   'New tires and chain in September. U-lock included.',
+   18000, 'each', 'good', true, null, null, interval '1 day')
+) as v (
+  seller_id, shop_id, kind, category_slug, title, description, price_cents, price_unit,
+  condition, negotiable, duration_minutes, location_note, age
+)
+join public.categories as c on c.slug = v.category_slug;

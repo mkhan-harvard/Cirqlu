@@ -6,6 +6,7 @@
     "@cirqlu/shared": "workspace:*",
     "@hookform/resolvers": "^7.0.29",
     "@react-native-async-storage/async-storage": "2.2.0",
+    "@shopify/flash-list": "~2.3.3",
     "@supabase/supabase-js": "^2.121.0",
     "@tanstack/react-query": "^5.108.10",
     "aes-js": "^3.1.2",
@@ -15,6 +16,8 @@
     "expo-device": "~58.0.5",
     "expo-font": "~58.0.12",
     "expo-image": "~58.0.19",
+    "expo-image-manipulator": "~58.0.16",
+    "expo-image-picker": "~58.0.10",
     "expo-linking": "~58.0.18",
     "expo-router": "~58.1.2",
     "expo-secure-store": "~58.0.4",
@@ -38,9 +41,11 @@
   },
   "devDependencies": {
     "@jest/globals": "^30.5.2",
+    "@playwright/test": "1.63.0",
     "@testing-library/react-native": "^14.1.1",
     "@types/aes-js": "^3.1.4",
     "@types/jest": "^30.0.0",
+    "@types/node": "^22.20.8",
     "@types/react": "~19.3.0",
     "eslint": "^9.39.5",
     "eslint-config-expo": "~58.0.4",
@@ -54,8 +59,9 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "lint": "expo lint",
-    "typecheck": "tsc --noEmit",
-    "test": "jest"
+    "typecheck": "tsc --noEmit && tsc --noEmit -p e2e",
+    "test": "jest",
+    "e2e": "playwright test"
   },
   "private": true,
   "jest": {
@@ -65,7 +71,8 @@
     },
     "testPathIgnorePatterns": [
       "/node_modules/",
-      "/.expo/"
+      "/.expo/",
+      "/e2e/"
     ],
     "setupFiles": [
       "<rootDir>/jest.setup.ts"

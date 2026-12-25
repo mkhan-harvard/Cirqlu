@@ -1,26 +1,73 @@
+import { useRouter } from 'expo-router';
 import { View } from 'react-native';
 
-import { Avatar, Badge, Button, Card, Icon, Screen, Text } from '@/components/ui';
+import { Avatar, Badge, Button, Card, Icon, ListRow, Screen, Text } from '@/components/ui';
+import { publicImageUrl } from '@/features/media/images';
 import { useMyProfile } from '@/features/profile/queries';
+import { useMyShop } from '@/features/shops/queries';
 import { useAuth } from '@/providers/auth-provider';
 import { useTheme } from '@/theme';
 
 export default function MeScreen() {
+  const router = useRouter();
   const { spacing } = useTheme();
   const { session, signOut } = useAuth();
   const { data: profile } = useMyProfile();
+  const { data: shop } = useMyShop();
   if (!profile) return null;
 
   return (
     <Screen edges={['top']}>
       <View style={{ flexDirection: 'row', gap: spacing.lg, alignItems: 'center' }}>
-        <Avatar name={profile.display_name} size={64} />
+        <Avatar
+          name={profile.display_name}
+          uri={publicImageUrl('avatars', profile.avatar_path)}
+          size={64}
+        />
         <View style={{ flex: 1, gap: spacing.xs }}>
           <Text variant="heading">{profile.display_name}</Text>
           {profile.username ? <Text color="textSecondary">@{profile.username}</Text> : null}
           <Badge label="Verified student" tone="success" icon="check" />
         </View>
       </View>
+      <Button
+        title="Edit profile"
+        variant="secondary"
+        size="md"
+        onPress={() => router.push('/account/profile')}
+        testID="edit-profile"
+      />
+
+      <Card>
+        <ListRow
+          icon="tag"
+          label="Your listings"
+          onPress={() => router.push('/account/listings')}
+          testID="my-listings-row"
+        />
+        <ListRow
+          icon="heart"
+          label="Saved"
+          onPress={() => router.push('/account/saved')}
+          testID="saved-row"
+        />
+        <ListRow
+          icon="storefront"
+          label={shop ? 'Your shop' : 'Open a shop'}
+          {...(shop ? { value: shop.name } : {})}
+          onPress={() =>
+            shop
+              ? router.push({ pathname: '/shop/[slug]', params: { slug: shop.slug } })
+              : router.push('/account/shop')
+          }
+          testID="shop-row"
+        />
+        <ListRow
+          icon="person"
+          label="Your public profile"
+          onPress={() => router.push({ pathname: '/user/[id]', params: { id: profile.id } })}
+        />
+      </Card>
 
       <Card>
         <Row label="Campus" value={profile.campus?.name ?? 'Staff'} />
