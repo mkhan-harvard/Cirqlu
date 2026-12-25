@@ -1,0 +1,98 @@
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
+import * as SplashScreen from 'expo-splash-screen';
+import { StatusBar } from 'expo-status-bar';
+import { useEffect, useMemo } from 'react';
+import { StyleSheet } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
+
+import { ErrorState } from '@/components/ui';
+import { useMyProfile } from '@/features/profile/queries';
+import { friendlyError } from '@/lib/errors';
+import { AuthProvider, useAuth } from '@/providers/auth-provider';
+import { QueryProvider } from '@/providers/query-provider';
+import { useTheme } from '@/theme';
+
+void SplashScreen.preventAutoHideAsync();
+
+export default function RootLayout() {
+  return (
+    <GestureHandlerRootView style={styles.fill}>
+      <QueryProvider>
+        <AuthProvider>
+          <NavigationTheme>
+            <RootNavigator />
+          </NavigationTheme>
+        </AuthProvider>
+      </QueryProvider>
+    </GestureHandlerRootView>
+  );
+}
+
+function NavigationTheme({ children }: { children: React.ReactNode }) {
+  const theme = useTheme();
+  const navigationTheme = useMemo(() => {
+    const base = theme.scheme === 'dark' ? DarkTheme : DefaultTheme;
+    return {
+      ...base,
+      colors: {
+        ...base.colors,
+        primary: theme.colors.primary,
+        background: theme.colors.background,
+        card: theme.colors.background,
+        text: theme.colors.text,
+        border: theme.colors.border,
+      },
+    };
+  }, [theme]);
+  return (
+    <ThemeProvider value={navigationTheme}>
+      <StatusBar style={theme.scheme === 'dark' ? 'light' : 'dark'} />
+      {children}
+    </ThemeProvider>
+  );
+}
+
+/**
+ * Decides which part of the app a person can reach:
+ * signed out -> sign-in screens; signed in but new -> onboarding; otherwise the tabs.
+ */
+function RootNavigator() {
+  const { session, isLoading, signOut } = useAuth();
+  const profile = useMyProfile();
+  const ready = !isLoading && (!session || !profile.isPending);
+
+  useEffect(() => {
+    if (ready) void SplashScreen.hideAsync();
+  }, [ready]);
+
+  // The account was deleted on the server: drop the stale session.
+  const profileMissing = (profile.error as { code?: string } | null)?.code === 'PGRST116';
+  useEffect(() => {
+    if (profileMissing) void signOut();
+  }, [profileMissing, signOut]);
+
+  if (!ready) return null;
+
+  if (session && profile.isError && !profileMissing) {
+    return (
+      <ErrorState message={friendlyError(profile.error)} onRetry={() => void profile.refetch()} />
+    );
+  }
+
+  const onboarded = !!profile.data?.onboarded_at;
+  return (
+    <Stack screenOptions={{ headerShown: false }}>
+      <Stack.Protected guard={!session}>
+        <Stack.Screen name="(auth)" />
+      </Stack.Protected>
+      <Stack.Protected guard={!!session && !onboarded}>
+        <Stack.Screen name="onboarding" />
+      </Stack.Protected>
+      <Stack.Protected guard={!!session && onboarded}>
+        <Stack.Screen name="(tabs)" />
+      </Stack.Protected>
+    </Stack>
+  );
+}
+
+const styles = StyleSheet.create({ fill: { flex: 1 } });

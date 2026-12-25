@@ -1,0 +1,12 @@
+packages:
+  - apps/*
+  - packages/*
+
+# Packages whose install scripts are allowed to run (pnpm blocks the rest).
+onlyBuiltDependencies:
+  - supabase
+  - esbuild
+
+# Packages whose install scripts are skipped on purpose (they ship prebuilt binaries).
+ignoredBuiltDependencies:
+  - '@parcel/watcher'

@@ -1,0 +1,13 @@
+pnpm-lock.yaml
+node_modules
+.expo
+.next
+.turbo
+dist
+coverage
+supabase/.temp
+supabase/.branches
+apps/mobile/ios
+apps/mobile/android
+supabase/config.jsonc
+supabase/templates

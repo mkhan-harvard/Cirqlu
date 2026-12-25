@@ -1,0 +1,19 @@
+{
+  "name": "@cirqlu/integration-tests",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "End-to-end API tests against a running local Supabase stack (`pnpm db:start`).",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test:integration": "vitest run"
+  },
+  "dependencies": {
+    "@cirqlu/shared": "workspace:*",
+    "@supabase/supabase-js": "^2.121.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "vitest": "^5.1.2"
+  }
+}

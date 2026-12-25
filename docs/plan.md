@@ -1,0 +1,215 @@
+# Cirqlu: campus marketplace build plan
+
+## Context
+
+College students buy and sell with each other through group chats, Facebook Marketplace and Venmo. None of these checks that the other person is a student, there is no payment protection, and scams are common. Cirqlu is a marketplace open only to verified students at one college. It has profiles and shops, item and service listings (furniture, textbooks, haircuts, tutoring) and chat with offers. Payments are held until the buyer has the item or the service is done. Revenue comes from a buyer protection fee on every purchase, from promoted listings and from Google AdMob ads.
+
+The repo (`mkhan-harvard/Cirqlu`) is empty (no commits), so this is a greenfield build with nothing to reuse. Decisions made with you:
+
+- iOS + Android app built with **Expo (React Native + TypeScript)**, plus a small **Next.js admin console**.
+- **Supabase** backend: Postgres, Auth, Storage, Realtime, Edge Functions.
+- Ads: **promoted listings** (the seller pays only if the item sells) and **Google AdMob**. No local-business ad portal in v1.
+- Services are booked by **request-a-time**: the buyer proposes up to 3 times and the provider accepts one. No availability calendar in v1.
+
+Each phase ends with a commit and push. Pilot campus: Harvard (`harvard.edu` and its subdomains), going by the repo name. Changing it means editing one seed row.
+
+## v1 scope
+
+| Area             | What ships                                                                                                                                                                                                                                                                               |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Accounts         | One-time email code sent to a campus address. Sign-up is allowed only for domains in `campuses.email_domains` (domain or subdomain match). The campus is assigned from the domain. Students from unsupported schools can join a waitlist. Onboarding asks for name, photo and grad year. |
+| Profiles & shops | Profile: avatar, bio, verified-student badge, rating, sales count, listings. Optional shop (one per user): name, logo, banner, about, featured listings. Meant for repeat sellers and service providers.                                                                                 |
+| Listings         | Items: price, condition, quantity, negotiable flag. Services: price per session or hour, duration, location. Up to 10 photos. Statuses: draft, active, reserved, sold, archived.                                                                                                         |
+| Discovery        | Campus feed, categories, full-text search with filters (price, item/service, category, condition), favorites.                                                                                                                                                                            |
+| Chat             | One thread per listing per buyer. Text and photos, realtime delivery, read state, push notifications. A safety banner appears when someone mentions Venmo, Zelle, CashApp or a phone number.                                                                                             |
+| Offers           | Make, accept, decline or counter inside the chat. Offers expire after 48 h. Service requests carry up to 3 proposed times.                                                                                                                                                               |
+| Payments         | "Buy now" or an accepted offer opens Stripe PaymentSheet (cards, Apple Pay, Google Pay). The money is held and released after the handoff code and the protection window.                                                                                                                |
+| Payouts          | Stripe Connect Express. Sellers can list before setting up payouts. They see an earnings balance and a Cash out button.                                                                                                                                                                  |
+| Reviews          | Buyer and seller rate each other after a completed order.                                                                                                                                                                                                                                |
+| Trust & safety   | Report and block, prohibited-item screening, rate limits, in-app account deletion, admin console.                                                                                                                                                                                        |
+| Revenue          | Buyer protection fee, promoted listings, AdMob.                                                                                                                                                                                                                                          |
+
+Not in v1: shipping, availability calendar, local-business ads, a web version of the marketplace, instant payouts, currencies other than USD.
+
+## How a protected sale works
+
+```
+Buy now / offer accepted
+ └► awaiting_payment   listing reserved; 30 min for buy-now, 12 h after an accepted offer
+     ├─ deadline passes or buyer cancels ─► cancelled (listing re-opens)
+     └─ payment_intent.succeeded (webhook) ─► paid   money held in Cirqlu's Stripe balance
+         ├─ either side cancels before handoff ─► refunded (full; Cirqlu absorbs the card fee)
+         ├─ no handoff by deadline (items: 7 days; services: 24 h after booked time) ─► refunded
+         └─ seller enters the buyer's 6-digit handoff code at the meetup ─► handed_off
+             ├─ buyer taps "All good", or 48 h pass ─► released (Stripe Transfer to seller)
+             └─ buyer opens a dispute within 48 h ─► disputed ─► admin refunds (full/partial) or releases
+```
+
+- The buyer reveals the code (also shown as a QR code) only after inspecting the item or receiving the service. The code is stored in a table only the buyer can read. Five wrong attempts lock the order and alert an admin.
+- The handoff timestamp and the order timeline are the evidence if a buyer later files a card chargeback.
+- Every state change is a Postgres function that locks the row and validates it. Stripe calls happen in Edge Functions with idempotency keys of the form `{action}-{order_id}`. Webhooks are the source of truth for payment status, and a `stripe_events` table drops duplicate events.
+
+## Money: fees, payouts, unit economics
+
+- **Buyer protection fee:** 5% + $0.99 by default. It's stored per campus in `fee_schedules` and copied onto each order when the order is created. The seller receives 100% of the item price, minus the promotion fee if the listing was boosted.
+- **Stripe "separate charges and transfers":** one PaymentIntent on Cirqlu's account covers item plus fee. On release, a Transfer with `source_transaction` set to that charge moves the item price to the seller's Express account. Cirqlu pays the card fees out of the buyer fee.
+- **Payouts set up after listing:** sellers can publish before Stripe onboarding. Released money waits in the ledger until onboarding is done, and the `account.updated` webhook then triggers the transfer. Sellers are prompted to set up payouts on their first offer or sale.
+- **Manual payouts:** connected accounts are set to manual payouts. Sellers see an earnings balance and tap Cash out. Fewer payouts means lower Stripe Connect costs, which run about $2 per seller in each month they get a payout, plus 0.25% + 25¢ per payout.
+- **Example, $25 sale:** the buyer pays $27.24 and the seller gets $25.00. The card fee is about $1.09, so Cirqlu nets about $1.15 before Connect fees. A seller who cashes out after a single small sale costs more than they bring in. Watch this during the pilot and adjust the fee floor or set a cash-out minimum if needed.
+- **Ledger:** `ledger_entries` records every charge, fee, transfer, refund and reversal, so the books can be reconciled against Stripe.
+
+## Architecture
+
+```
+apps/mobile (Expo) ──supabase-js──► Supabase: Postgres (RLS + SQL functions) · Auth · Storage · Realtime
+      │                                           ▲ pg_cron + pg_net (scheduled jobs)
+      └──HTTPS──► Edge Functions: payments · stripe-webhook · jobs · notify · admin ──► Stripe, Expo Push
+apps/admin (Next.js) ──► admin Edge Function + RLS-checked reads
+```
+
+Where the logic lives:
+
+- **Direct writes under RLS** for plain create/read/update/delete: listings, shops, profiles, favorites, messages.
+- **SQL functions called over RPC** for rules that touch several rows: offers, order transitions, handoff code, reviews, reports and blocks, promotions. A `quote_checkout` function is the single source of truth for amounts, so the app never computes a price.
+- **Edge Functions** (Deno + Hono + `npm:stripe`) only where Stripe, push or another outside service is called. Handlers are written to run on any runtime, so Vitest can test them on Node.
+- **Campus isolation:** a Custom Access Token hook puts `campus_id` and `app_role` into the JWT. Every marketplace table has a `campus_id` column, and RLS shows rows only to users on the same campus. Blocked users are filtered out.
+- **Sign-up gate:** a Before User Created hook rejects any domain that isn't a campus domain, except a short list of staff and App Review accounts. The app calls `check_email_domain` first, so students from unsupported schools see the waitlist instead of an error.
+- **Realtime:** database triggers broadcast to private channels (`conversation:<id>`, `user:<id>`), authorized by RLS on `realtime.messages`.
+- **Media:** listing, shop and avatar images go in a public bucket under unguessable UUID paths. The phone resizes them before upload (1600 px full size, 400 px thumbnail). Chat photos and dispute evidence go in private buckets served through signed URLs.
+- **Email:** sign-in codes go out through a custom SMTP provider (Resend or Postmark) on a Cirqlu domain with SPF and DKIM set up. University spam filters are strict, and Supabase's built-in email is rate-limited.
+
+**Mobile stack:** Expo SDK (latest), Expo Router, TypeScript strict, TanStack Query, react-hook-form with zod, expo-image, expo-image-picker and expo-image-manipulator, expo-camera for QR scanning, expo-notifications, @stripe/stripe-react-native, react-native-google-mobile-ads, Sentry. The session is stored encrypted (key in SecureStore, data in AsyncStorage). Native-only modules (Stripe, AdMob, camera) sit behind `.native.tsx`/`.web.tsx` file pairs, so the app also runs on web for automated tests. Device testing uses EAS development builds, because AdMob, Apple Pay and push notifications don't work in Expo Go.
+
+### Repo layout
+
+```
+apps/mobile/app/        (auth)/ · (tabs)/{index,search,sell,inbox,me} · listing/[id] · shop/[slug] · user/[id]
+                        chat/[id] · checkout/[orderId] · order/[id] · orders · earnings · settings/
+apps/mobile/src/        api/ (supabase client + query hooks per domain) · components/ · features/ · theme/
+apps/admin/             Next.js App Router console (Phase 4)
+packages/shared/        zod schemas, enums, generated DB types (supabase gen types), money formatting
+supabase/migrations/    0001_campuses_profiles_auth · 0002_listings_shops_search · 0003_chat_offers_notifications
+                        0004_orders_payments · 0005_trust_safety · 0006_promotions
+supabase/functions/     _shared/ · payments/ · stripe-webhook/ · jobs/ · notify/ · admin/
+supabase/tests/         pgTAP: RLS + order state machine
+supabase/seed.sql       pilot + demo campus, categories, meetup spots, demo users and listings
+docs/                   product spec, policy drafts
+.github/workflows/ci.yml
+```
+
+Tooling: pnpm workspaces + Turborepo, ESLint + Prettier, Vitest for `shared` and the functions, Jest + React Native Testing Library for the mobile app.
+
+## Data model (Postgres)
+
+- **Campus & people:** `campuses` (name, slug, email_domains[], timezone), `fee_schedules`, `meetup_spots` (safe public exchange spots per campus), `profiles` (campus_id, display_name, username, avatar, bio, grad_year, rating_avg/count, sales_count, role, status, stripe_account_id, payouts_enabled), `waitlist`.
+- **Catalog:** `shops` (owner_id unique, name, slug, logo, banner, about), `categories` (kind item|service, parent), `listings` (campus_id, seller_id, shop_id?, kind, title, description, category_id, price_cents, price_unit, condition?, quantity, negotiable, duration_min?, status, search tsvector, bumped_at), `listing_media`, `favorites`.
+- **Messaging:** `conversations` (listing_id, buyer_id, seller_id, unique per listing and buyer, last_message_at, read markers), `messages` (kind text|image|offer|system), `offers` (amount, quantity, proposed_times[], accepted_time, status, parent_offer_id, expires_at), `notifications`, `push_tokens`, `blocks`.
+- **Money:** `orders` (amounts copied at creation: item, buyer_fee, promo_fee, seller_payout, total; status; deadlines; scheduled_at; meetup_spot_id; Stripe ids), `order_secrets` (handoff code, buyer-only), `order_events` (timeline and audit log), `ledger_entries`, `cashouts`, `disputes`, `reviews`, `stripe_events`.
+- **Safety & ads:** `reports`, `promotions` (listing_id, rate_bps, starts_at/ends_at, status, impressions, clicks).
+
+All money is stored as integer cents (USD). Keys are UUIDs, and every table has `created_at` and `updated_at`.
+
+## Monetization
+
+- **Promoted listings, paid on sale:** the seller taps Promote and the boost runs for 7 days. The seller sees "you pay 8% only if it sells while promoted." The feed and search place promoted listings at fixed positions (for example 2, 8, 14), labeled "Promoted" and rotated among active promotions. If a promotion is active when an order is created, `promo_fee_cents` comes out of the seller's transfer. Because this is a fee on a physical sale paid outside the app stores, no Apple or Google in-app purchase is needed. Sellers can see views and clicks from their promotion.
+- **AdMob:** a native or banner ad card about every 10 feed items, plus a banner on the listing page. No ads in chat, checkout, orders or payouts. Consent runs through Google's consent form (UMP) and iOS's App Tracking Transparency prompt, with an explanation screen before the system prompt. Users who decline get non-personalized ads. Test ad unit IDs are used until launch, and an `app-ads.txt` file is served from the Cirqlu domain.
+
+## Security and compliance essentials
+
+- RLS on every table, with everything denied by default. Orders, offers and the ledger can only be written through SQL functions or the service role. The service-role key never ships in the app.
+- The server computes every amount from database rows. The client never sends a price.
+- Stripe: webhook signatures are verified, idempotency keys are used, Radar fraud screening is on, and 3DS runs when required.
+- Rate limits on sign-in codes, messages, offers and new listings. Chat shows nudges when users suggest paying off the app. Listings are screened against a prohibited list (alcohol, drugs, weapons, prescription drugs, fake IDs, academic dishonesty such as "write my essay") and matches are flagged for review.
+- Apple's rules for apps with user-generated content: report, block, content filtering, published contact info, and in-app account deletion. App Review and Google Play need a demo login, because reviewers can't receive a campus email code. Password sign-in is enabled only for allowlisted review accounts.
+- Policies for a lawyer to review before launch:
+  - Terms of Service: Cirqlu is the venue, not a party to the sale.
+  - Buyer Protection policy.
+  - Prohibited items and services.
+  - Privacy policy covering Stripe, AdMob and analytics.
+  - Community guidelines.
+- No university names or logos as branding. State "not affiliated with …" and check the pilot campus's rules on student commerce. Confirm with counsel that holding funds through Stripe Connect fits the "agent of the payee" model, and track marketplace-facilitator sales-tax thresholds.
+
+## Build phases
+
+Each phase ends with its tests passing, a commit and a push.
+
+**Phase 0: Foundations**
+
+- Set up the monorepo, CI, and lint/typecheck/test scripts.
+- Run `supabase init`. Write migration 0001: campuses, profiles, fee_schedules, waitlist, the Before User Created hook, the Custom Access Token hook, and the new-user trigger that creates the profile.
+- Expo app: Expo Router tabs, theme tokens and base components, Supabase client, email-code sign-in, onboarding, waitlist for unsupported schools.
+- Seed the pilot campus and a demo campus.
+- _Done when:_ a non-campus email is rejected, a campus email signs in and lands on the right campus, and the pgTAP tests pass.
+
+**Phase 1: Marketplace core**
+
+- Migration 0002: shops, categories, listings, media, favorites, search (tsvector + pg_trgm), storage buckets and policies.
+- App: campus feed, categories, search with filters, listing page, create/edit listing (item or service, with photos), profile and shop pages with editors, favorites, mark sold/archive.
+- _Done when:_ listings with photos can be created and found through search, and RLS tests show another campus can't see them.
+
+**Phase 2: Chat, offers, booking requests, notifications**
+
+- Migration 0003 and its RPCs (`make_offer`, `respond_to_offer`, `mark_read`, `block_user`), realtime broadcast triggers, and the `notify` function with Expo push.
+- App: inbox, chat (text, photos, offer cards with accept/decline/counter, service time requests), safety banner, notification center, block and report buttons.
+- _Done when:_ two users on the same campus negotiate to an accepted offer in realtime with push notifications, and anyone outside the thread is denied.
+
+**Phase 3: Payments and Buyer Protection**
+
+- Migration 0004 with the state-machine SQL functions. Edge Functions `payments`, `stripe-webhook` and `jobs` (pg_cron runs `jobs` every 5 min).
+- App: checkout (PaymentSheet with Apple Pay and Google Pay), order screen (timeline, buyer's code and QR, seller's code entry and QR scan), meetup spot picker, payout setup through Connect Express onboarding, earnings and cash out, cancel, dispute, reviews.
+- _Done when:_ the full loop works in Stripe test mode: pay → handoff → release → transfer → cash out. Cancellations and no-show cases refund automatically, and replaying a webhook changes nothing.
+
+**Phase 4: Trust and safety, admin console**
+
+- Migration 0005: reports, moderation flags, rate limits, account deletion and anonymization.
+- `apps/admin`: reports queue, listing moderation, user suspend/ban, orders and disputes (refund, partial refund or release through the `admin` function), campus and fee settings, metrics (gross sales, take rate, orders per day).
+- _Done when:_ a report leads to an admin action end to end, and resolving a dispute moves the money correctly.
+
+**Phase 5: Monetization and analytics**
+
+- Migration 0006: promotions, their placement in feed and search, the promotion fee in the payout calculation, and seller promotion stats.
+- AdMob with the consent flow. Sentry. PostHog funnel events (listing_created → offer_sent → order_paid → handoff_completed).
+- _Done when:_ a promoted listing appears labeled in the feed, its sale deducts the promotion fee in the ledger, and test ads render on a device build.
+
+**Phase 6: Launch readiness**
+
+- Policy drafts in `docs/`.
+- EAS build and submit profiles, icons, store listings, privacy labels, review demo accounts.
+- Production Supabase project with SMTP. Stripe live mode and Connect branding. Alerting.
+- Plan for seeding the pilot campus. The start of term (when students buy) and move-out week (when they sell) are the natural launch moments.
+
+## Verification
+
+- **Database:** pgTAP tests through `supabase test db`. They cover:
+  - campus isolation;
+  - chat readable only by its participants;
+  - handoff code readable only by the buyer;
+  - invalid order transitions rejected.
+
+  A separate race test with two database connections proves only one buyer gets the last item.
+
+- **Edge Functions:** Vitest on the Hono handlers. Stripe is stubbed (stripe-mock in Docker when available), and webhook payloads are signed with a test secret. The tests check database and ledger state after each step and confirm that replaying a request is harmless.
+- **Mobile:** `tsc --noEmit`, ESLint, and Jest with React Native Testing Library for hooks and components. Playwright drives the Expo **web** build against local Supabase: sign-up through the local mail catcher, then create a listing, chat, make an offer and open the order screen. It takes screenshots for visual review.
+- **On your machine:**
+  - EAS development build on your phone.
+  - Stripe test mode with `stripe listen --forward-to <local webhook URL>`.
+  - Test cards for success, 3DS, decline and dispute.
+  - Connect Express test onboarding.
+- **CI:** GitHub Actions runs lint, typecheck, unit tests and `supabase test db` on every push.
+
+## Accounts you'll need, and when
+
+| When       | What                                                                                                                                                                               |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Phases 0–2 | Nothing. Everything runs locally.                                                                                                                                                  |
+| Phase 3    | Stripe account with Connect (Express) enabled, and test API keys                                                                                                                   |
+| Phase 5    | Google AdMob account and iOS/Android app IDs                                                                                                                                       |
+| Phase 6    | Supabase production project, Apple Developer Program ($99/yr), Google Play Console ($25 one-time), Expo/EAS account, a domain plus an SMTP provider, lawyer review of the policies |
+
+## References
+
+- Stripe Connect pricing: https://stripe.com/connect/pricing
+- Separate charges and transfers: https://docs.stripe.com/connect/marketplace/tasks/accept-payment/separate-charges-and-transfers
+- Manual payouts: https://docs.stripe.com/connect/manual-payouts
+- Supabase Before User Created hook: https://supabase.com/docs/guides/auth/auth-hooks/before-user-created-hook
+- Stripe on App Store rules for physical vs digital goods: https://support.stripe.com/questions/ios-app-guidelines-for-selling-digital-goods-and-services
