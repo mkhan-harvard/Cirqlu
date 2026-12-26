@@ -214,11 +214,29 @@ Each phase ends with its tests passing, a commit and a push.
   - The functions' dev server gained `GET /__fake-stripe/order/:orderId`, which shows the refunds and transfers the fake Stripe made for an order, so the console's tests can check the money moved.
 - _Done when:_ a report leads to an admin action end to end, and resolving a dispute moves the money correctly. Met, against the fake Stripe: in the console's end-to-end tests a student reports a listing and a moderator takes it down, which resolves the report and tells the seller and the reporter; and an admin decides a dispute on a $25 sale with a $10 refund, after which the buyer has $10 back, the seller is paid $15, Cirqlu keeps the $2.24 fee, and the fake Stripe's refund and transfer match. The integration tests cover the full refund the same way. Running dispute decisions against Stripe's test mode needs a Stripe account's test keys.
 
-**Phase 5: Monetization and analytics**
+**Phase 5: Monetization and analytics (done)**
 
-- Migration 0006: promotions, their placement in feed and search, the promotion fee in the payout calculation, and seller promotion stats.
-- AdMob with the consent flow. Sentry. PostHog funnel events (listing_created → offer_sent → order_paid → handoff_completed).
-- _Done when:_ a promoted listing appears labeled in the feed, its sale deducts the promotion fee in the ledger, and test ads render on a device build.
+- Migration 0006, in two files: `20261226040000_promotions_types.sql` adds the `promotion_ended` notification and `20261226040100_promotions.sql` holds the rest:
+  - `promotions` (rate, start and end, status, views and opens), with one running promotion per listing;
+  - `promotion_quote`, `promote_listing` (live listings of $1 or more, up to 10 at a time) and `stop_promotion`;
+  - `promoted_listings`, which takes the same filters as search and returns matching promoted listings in random order;
+  - `record_promotion_activity`, which counts views and opens once per person per day and leaves out the seller's own;
+  - the promotion on the order: `open_order` records a running promotion and its fee (`promo_fee_cents`, at the rate copied when the promotion started), and the generated `seller_payout_cents` subtracts it;
+  - a trigger that ends a promotion when its listing is sold, archived, unposted or taken down, and a pg_cron job every 10 minutes that ends expired ones and tells the seller.
+- App, promotions: the seller's card on their listing (what it costs, Promote, then time left, views and opens, Stop); "Promoted" labels; promoted listings placed in the feed and search at the 2nd, 8th, 14th and every 6th position after, each once (`placePromoted` in `packages/shared`); views counted when half a card is on screen for half a second, opens when it's tapped, sent in batches.
+- App, ads: AdMob through `react-native-google-mobile-ads`, with a native ad after every 10 listings in the home feed and a banner on other people's listing pages. Consent: Google's form (UMP) where it applies, then on iPhone Cirqlu's explanation and Apple's tracking prompt (`expo-tracking-transparency`); personalized ads only when both allow it, non-personalized otherwise; Me > Ad privacy reopens the choices. Ads rated T at most. Google's test app and unit IDs until real ones are set.
+- App, crash reports: Sentry (`@sentry/react-native`), started only with a DSN. Unexpected errors from data loading and changes are reported, tagged with the feature; errors people or networks cause aren't. A screen that crashes while drawing shows a Try again screen and is reported. Reports carry the account id and campus; `scrub.ts` removes emails, query strings and tap labels other than test ids, and screenshots, view trees and IP addresses are off. Metro adds debug ids, so release builds' reports map to source.
+- App, analytics: PostHog (`posthog-react-native`), started only with a key. App lifecycle events, screen views by route, and the funnel: `listing_created` (a listing first goes live, from the form or a draft), `offer_sent` (offers and counteroffers), `order_paid` (when PaymentSheet succeeds) and `handoff_completed` (when the seller's code entry is accepted). Each event names its listing, as a property and as the `listing` group. Me > Share usage data turns it off, and the choice outlives sign-out.
+- Tests: pgTAP for promotions (52 assertions; 629 in all); Vitest for placement, rates and labels (10 tests); an integration test for a promoted sale through the payments function and fake Stripe ($27.24 charged, $23.00 transferred, the promotion ended) and for a promotion stopped before the sale costing nothing (30 integration tests in all); Jest for the promotion card, labels, view and open counting, the ad consent order, feed rows, the scrubber, error reporting, the analytics client and each funnel event (170 tests in the app); Playwright for a promoted listing's label, stats and fee through to the seller's payout (10 app end-to-end tests).
+- Changes from the original plan:
+  - The rate is copied to the promotion when it starts, so a sale pays the rate the seller saw.
+  - Ads show in the home feed only, not in search, and the listing page banner isn't shown to the listing's own seller.
+  - The feed ad is a native ad. Banners go only on the listing page.
+  - The funnel's steps are taken by different people (the seller posts, the buyer offers and pays), so it's measured per listing with PostHog's group analytics or SQL, not per person.
+  - `order_paid` comes from the phone when the payment sheet succeeds. The Stripe webhook stays the record of payment; the event is for the funnel only.
+  - PostHog needs `expo-file-system`, which adds Android's external storage permissions. The app doesn't use them, so `app.json` blocks them.
+  - The web build used for tests never loads AdMob (`.web.tsx` stand-ins), and Sentry and PostHog stay off there without keys.
+- _Done when:_ a promoted listing appears labeled in the feed, its sale deducts the promotion fee in the ledger, and test ads render on a device build. Met, except the device check: the end-to-end test shows a promoted listing labeled "Promoted" in search results, which use the same placement as the feed, and the integration and end-to-end tests show its sale paying the seller $23.00 of $25.00 with the ledger recording the smaller transfer. Test ads need a phone or simulator with a development build, which this environment doesn't have; the iOS release bundle and the native AdMob, tracking and Sentry settings were checked instead.
 
 **Phase 6: Launch readiness**
 
@@ -252,7 +270,7 @@ Each phase ends with its tests passing, a commit and a push.
 | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Phases 0–2 | Nothing. Everything runs locally.                                                                                                                                                  |
 | Phase 3    | Stripe account with Connect (Express) enabled, and test API keys                                                                                                                   |
-| Phase 5    | Google AdMob account and iOS/Android app IDs                                                                                                                                       |
+| Phase 5    | Google AdMob account and iOS/Android app IDs; Sentry and PostHog projects                                                                                                          |
 | Phase 6    | Supabase production project, Apple Developer Program ($99/yr), Google Play Console ($25 one-time), Expo/EAS account, a domain plus an SMTP provider, lawyer review of the policies |
 
 ## References

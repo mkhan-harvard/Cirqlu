@@ -28,6 +28,7 @@ import {
   setMeetupSpot,
   submitReview,
 } from './api';
+import { trackHandoffCompleted, type HandedOffOrder } from './funnel';
 
 export const orderKeys = {
   all: ['orders'] as const,
@@ -214,10 +215,12 @@ function useOrderMutation<T, R>(
   orderId: string,
   conversationId: string | null,
   run: (input: T) => Promise<R>,
+  onSuccess?: (result: R) => void,
 ) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: run,
+    ...(onSuccess ? { onSuccess } : {}),
     onSettled: () => refreshOrder(queryClient, { id: orderId, conversation_id: conversationId }),
   });
 }
@@ -230,9 +233,14 @@ export function useSetMeetupSpot(order: OrderRef) {
   );
 }
 
-export function useConfirmHandoff(order: OrderRef) {
-  return useOrderMutation(order.id, order.conversation_id, (code: string) =>
-    confirmHandoff(order.id, code),
+export function useConfirmHandoff(order: OrderRef & HandedOffOrder) {
+  return useOrderMutation(
+    order.id,
+    order.conversation_id,
+    (code: string) => confirmHandoff(order.id, code),
+    (result) => {
+      if (result.confirmed) trackHandoffCompleted(order);
+    },
   );
 }
 

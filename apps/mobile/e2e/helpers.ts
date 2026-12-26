@@ -1,8 +1,10 @@
+import { writeFile } from 'node:fs/promises';
 import { deflateSync } from 'node:zlib';
 
-import { test as base, expect, type Browser, type Page } from '@playwright/test';
+import { test as base, expect, type Browser, type Page, type TestInfo } from '@playwright/test';
 
 const MAILPIT = process.env.MAILPIT_URL ?? 'http://127.0.0.1:54324';
+const FUNCTIONS_ORIGIN = process.env.FUNCTIONS_ORIGIN ?? 'http://127.0.0.1:54329';
 
 /**
  * The visible element with this test ID. On the web, tabs and screens further back in the
@@ -147,4 +149,38 @@ export function makePng(width: number, height: number, [r, g, b]: [number, numbe
     chunk('IDAT', deflateSync(raw)),
     chunk('IEND', Buffer.alloc(0)),
   ]);
+}
+
+/**
+ * Orders run through the payment functions' dev server (supabase/functions/dev-server.ts),
+ * which uses a Stripe that lives in memory. The web build can't show Stripe's payment
+ * sheet, so these routes act out Stripe's side: the payment, the payout, the webhooks.
+ */
+export function fakeStripe(path: string): Promise<Response> {
+  return fetch(`${FUNCTIONS_ORIGIN}/__fake-stripe/${path}`, { method: 'POST' });
+}
+
+/** Pays for an order the way PaymentSheet would, once its checkout has set up the payment. */
+export async function payInStripe(orderId: string) {
+  await expect
+    .poll(async () => (await fakeStripe(`pay-order/${orderId}`)).status, { timeout: 20_000 })
+    .toBe(200);
+}
+
+/** The seller posts an item with a photo and returns its id. */
+export async function postItem(seller: Page, title: string, price: string, testInfo: TestInfo) {
+  await openTab(seller, 'Sell');
+  await byTestId(seller, 'title-input').fill(title);
+  await byTestId(seller, 'form-category-furniture').click();
+  await byTestId(seller, 'price-input').fill(price);
+  await byTestId(seller, 'condition-good').click();
+  const photo = testInfo.outputPath(`${title}.png`);
+  await writeFile(photo, makePng(800, 800, [230, 190, 90]));
+  const chooser = seller.waitForEvent('filechooser');
+  await byTestId(seller, 'add-photos').click();
+  await (await chooser).setFiles(photo);
+  await expect(byTestId(seller, 'photo-0')).toBeVisible();
+  await byTestId(seller, 'post-listing').click();
+  await expect(byTestId(seller, 'listing-title')).toHaveText(title, { timeout: 60_000 });
+  return new URL(seller.url()).pathname.split('/').pop()!;
 }

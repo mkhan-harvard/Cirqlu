@@ -3,9 +3,10 @@ import { Pressable, View } from 'react-native';
 
 import { CONDITION_LABELS, formatDuration, formatListingPrice } from '@cirqlu/shared';
 
-import { Text } from '@/components/ui';
+import { Badge, Text } from '@/components/ui';
 import type { ListingCardData } from '@/features/listings/api';
 import { categoryIcon, useCategoryMap } from '@/features/listings/queries';
+import { promotionActivity } from '@/features/promotions/activity';
 import { useTheme } from '@/theme';
 
 import { ListingImage } from './listing-image';
@@ -26,22 +27,31 @@ export function cardDetails(listing: ListingCardData): string {
 export function ListingCard({
   listing,
   showStatus = false,
+  promoted = false,
 }: {
   listing: ListingCardData;
   /** Show Draft, Sold and similar badges (on the seller's own lists). */
   showStatus?: boolean;
+  /** Label the card "Promoted". Outside the seller's own lists, opening it counts as a click. */
+  promoted?: boolean;
 }) {
   const router = useRouter();
   const { radii, spacing } = useTheme();
   const category = useCategoryMap().get(listing.category_id);
   const price = formatListingPrice(listing.price_cents, listing.price_unit);
   const details = cardDetails(listing);
+  const status = showStatus && listing.status !== 'active';
+
+  const open = () => {
+    if (promoted && !showStatus) promotionActivity.opened(listing.id);
+    router.push({ pathname: '/listing/[id]', params: { id: listing.id } });
+  };
 
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${listing.title}, ${price}`}
-      onPress={() => router.push({ pathname: '/listing/[id]', params: { id: listing.id } })}
+      accessibilityLabel={`${promoted ? 'Promoted: ' : ''}${listing.title}, ${price}`}
+      onPress={open}
       testID={`listing-card-${listing.id}`}
       style={({ pressed }) => ({ gap: spacing.sm, opacity: pressed ? 0.75 : 1 })}
     >
@@ -52,9 +62,20 @@ export function ListingCard({
           recyclingKey={listing.id}
           style={{ width: '100%', aspectRatio: 1, borderRadius: radii.lg }}
         />
-        {showStatus && listing.status !== 'active' ? (
-          <View style={{ position: 'absolute', top: spacing.sm, left: spacing.sm }}>
-            <StatusBadge status={listing.status} />
+        {status || promoted ? (
+          <View
+            style={{
+              position: 'absolute',
+              top: spacing.sm,
+              left: spacing.sm,
+              right: spacing.sm,
+              flexDirection: 'row',
+              flexWrap: 'wrap',
+              gap: spacing.xs,
+            }}
+          >
+            {status ? <StatusBadge status={listing.status} /> : null}
+            {promoted ? <Badge label="Promoted" tone="primary" icon="promote" /> : null}
           </View>
         ) : null}
       </View>

@@ -1,44 +1,6 @@
-import { writeFile } from 'node:fs/promises';
+import { expect, type Page } from '@playwright/test';
 
-import { expect, type Page, type TestInfo } from '@playwright/test';
-
-import { byTestId, makePng, openTab, runId, student, test } from './helpers';
-
-/**
- * Orders run through the payment functions' dev server (supabase/functions/dev-server.ts),
- * which uses a Stripe that lives in memory. The web build can't show Stripe's payment
- * sheet, so these routes act out Stripe's side: the payment, the payout, the webhooks.
- */
-const FUNCTIONS_ORIGIN = process.env.FUNCTIONS_ORIGIN ?? 'http://127.0.0.1:54329';
-
-function fakeStripe(path: string): Promise<Response> {
-  return fetch(`${FUNCTIONS_ORIGIN}/__fake-stripe/${path}`, { method: 'POST' });
-}
-
-/** Pays for an order the way PaymentSheet would, once its checkout has set up the payment. */
-async function payInStripe(orderId: string) {
-  await expect
-    .poll(async () => (await fakeStripe(`pay-order/${orderId}`)).status, { timeout: 20_000 })
-    .toBe(200);
-}
-
-/** The seller posts an item with a photo and returns its id. */
-async function postItem(seller: Page, title: string, price: string, testInfo: TestInfo) {
-  await openTab(seller, 'Sell');
-  await byTestId(seller, 'title-input').fill(title);
-  await byTestId(seller, 'form-category-furniture').click();
-  await byTestId(seller, 'price-input').fill(price);
-  await byTestId(seller, 'condition-good').click();
-  const photo = testInfo.outputPath(`${title}.png`);
-  await writeFile(photo, makePng(800, 800, [230, 190, 90]));
-  const chooser = seller.waitForEvent('filechooser');
-  await byTestId(seller, 'add-photos').click();
-  await (await chooser).setFiles(photo);
-  await expect(byTestId(seller, 'photo-0')).toBeVisible();
-  await byTestId(seller, 'post-listing').click();
-  await expect(byTestId(seller, 'listing-title')).toHaveText(title, { timeout: 60_000 });
-  return new URL(seller.url()).pathname.split('/').pop()!;
-}
+import { byTestId, fakeStripe, payInStripe, postItem, runId, student, test } from './helpers';
 
 test('a classmate buys with Buy now, the code changes hands at the meetup, and the seller cashes out', async ({
   browser,

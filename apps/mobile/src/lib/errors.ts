@@ -1,1 +1,1 @@
-export { friendlyError } from '@cirqlu/shared';
+export { describeError, friendlyError } from '@cirqlu/shared';

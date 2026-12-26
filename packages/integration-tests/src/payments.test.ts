@@ -266,6 +266,76 @@ describe('payments, end to end', () => {
     expect(await earnings(seller)).toMatchObject({ cashing_out_cents: 0, cashed_out_cents: 2500 });
   });
 
+  it('takes the promotion fee from a sale made while promoted, and from no other', async () => {
+    const item = await postItem(seller, {
+      title: `Promoted ${randomUUID().slice(0, 6)}`,
+      priceCents: 2500,
+    });
+    const { data: promotionId, error } = await seller.client.rpc('promote_listing', {
+      p_listing_id: item.id,
+    });
+    if (error) throw error;
+    const { data: shown } = await rival.client.rpc('promoted_listings', {});
+    expect(shown?.map((listing) => listing.id)).toContain(item.id);
+
+    // The order remembers the promotion: 8% of $25.00 comes out of the seller's share.
+    const { data: orderId, error: orderError } = await buyer.client.rpc('create_order', {
+      p_listing_id: item.id,
+    });
+    if (orderError) throw orderError;
+    expect(await order(orderId)).toMatchObject({
+      promotion_id: promotionId,
+      item_cents: 2500,
+      promo_fee_cents: 200,
+      seller_payout_cents: 2300,
+      total_cents: 2724,
+    });
+
+    // The seller set up payouts in the first test, so release sends the money at once.
+    const { paymentIntentId, event } = await pay(orderId);
+    await deliver(event);
+    await handOff(orderId);
+    expect(await call(buyer, '/confirm-received', { order_id: orderId })).toEqual({
+      status: 200,
+      body: { status: 'released', settled: true },
+    });
+    const charge = stripe.intents.get(paymentIntentId)!.latestChargeId;
+    expect(stripe.transfers.filter((transfer) => transfer.sourceChargeId === charge)).toMatchObject(
+      [{ destination: sellerAccountId(), amountCents: 2300 }],
+    );
+    // Cirqlu keeps $4.24: the $2.24 buyer protection fee and the $2.00 promotion fee.
+    expect(await ledger(orderId)).toEqual([
+      { kind: 'charge', amount_cents: 2724 },
+      { kind: 'transfer', amount_cents: -2300 },
+    ]);
+
+    // Selling ended the promotion.
+    const { data: promotion } = await admin
+      .from('promotions')
+      .select('status, ended_at')
+      .eq('id', promotionId)
+      .single();
+    expect(promotion?.status).toBe('ended');
+    expect(promotion?.ended_at).not.toBeNull();
+
+    // A promotion the seller stopped before the sale costs nothing.
+    const stopped = await postItem(seller, {
+      title: `Was promoted ${randomUUID().slice(0, 6)}`,
+      priceCents: 4000,
+    });
+    await seller.client.rpc('promote_listing', { p_listing_id: stopped.id });
+    await seller.client.rpc('stop_promotion', { p_listing_id: stopped.id });
+    const { data: unpromotedId } = await buyer.client.rpc('create_order', {
+      p_listing_id: stopped.id,
+    });
+    expect(await order(unpromotedId!)).toMatchObject({
+      promotion_id: null,
+      promo_fee_cents: 0,
+      seller_payout_cents: 4000,
+    });
+    await call(buyer, '/cancel', { order_id: unpromotedId });
+  });
+
   it('cancels the PaymentIntent of an unpaid order, and refunds a paid one', async () => {
     const unpaid = await newOrder(1800);
     const { paymentIntentId } = await checkout(unpaid.orderId);

@@ -11,6 +11,8 @@ import {
 } from 'react';
 
 import { unregisterPush } from '@/features/notifications/push';
+import { resetUser } from '@/lib/analytics';
+import { setMonitoringUser } from '@/lib/monitoring';
 import { leaveAllTopics } from '@/lib/realtime';
 import { supabase } from '@/lib/supabase';
 
@@ -44,6 +46,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (event === 'SIGNED_OUT') {
         leaveAllTopics();
         queryClient.clear();
+        resetUser();
+        setMonitoringUser(null);
       }
     });
     return () => {

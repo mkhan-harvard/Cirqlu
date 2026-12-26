@@ -16,7 +16,7 @@ The build plan, with the reasoning behind each decision, is in [docs/plan.md](do
 | 2     | Chat, offers, service time requests, notifications, reports, blocking  | Done        |
 | 3     | Payments and Buyer Protection (Stripe Connect), handoff codes, payouts | Done        |
 | 4     | Moderation, rate limits, account deletion, admin console               | Done        |
-| 5     | Promoted listings, AdMob, analytics                                    | Not started |
+| 5     | Promoted listings, AdMob, crash reports, analytics                     | Done        |
 | 6     | Store builds, policies, production setup                               | Not started |
 
 ## Repository layout
@@ -33,9 +33,14 @@ apps/mobile/                 Expo app (iOS, Android; web is used for automated t
   src/components/orders/     Price breakdown, timeline, handoff code and QR, code entry and scanner,
                              meetup, dispute and review sheets, the chat's order banner
   src/components/safety/     Report sheet
+  src/components/promotions/ The seller's promotion card: promote, stats, stop
+  src/components/ads/        Feed ad, listing page banner, the explanation before Apple's tracking
+                             prompt (each with an empty .web.tsx twin)
+  src/components/app/        The screen shown after a crash, the "Share usage data" switch
   src/features/              Data hooks per feature (auth, profile, listings, shops, media,
-                             chat, notifications, safety, orders)
-  src/lib/                   Supabase client, Realtime channels, session storage, error messages
+                             chat, notifications, safety, orders, promotions, ads)
+  src/lib/                   Supabase client, Realtime channels, session storage, error messages,
+                             Sentry (monitoring.ts, scrub.ts) and PostHog (analytics.ts)
   src/providers/             Auth, data cache, Stripe
   src/theme/                 Colors, spacing, type scale
   e2e/                       Playwright tests that drive the web build against local Supabase
@@ -303,6 +308,47 @@ To deploy it:
    Supabase project and sets `frame-ancestors 'none'`. Exported pages carry inline scripts,
    so `script-src` needs `'unsafe-inline'` or the scripts' hashes.
 
+### Ads, crash reports and analytics
+
+AdMob, Sentry and PostHog are off until their keys are set, and development builds only ever
+show Google's test ads. None of them run in the web build.
+
+**AdMob**
+
+1. Create the iOS and Android apps in AdMob, then replace Google's sample app IDs in
+   `apps/mobile/app.json` (`iosAppId` and `androidAppId` under the
+   `react-native-google-mobile-ads` plugin). The sample IDs only serve test ads.
+2. Create a native ad unit (the feed) and an adaptive banner unit (the listing page) for each
+   platform, and set the four `EXPO_PUBLIC_ADMOB_*` variables (see `.env.example`) where
+   release builds are made. A release build without them shows test ads.
+3. In AdMob, under Privacy & messaging, publish a GDPR message and a US state regulations
+   message. The app shows Google's consent form when one applies.
+4. Serve `app-ads.txt` from the root of the website listed in the App Store and Google Play,
+   with the line AdMob gives you (Apps > app-ads.txt), such as
+   `google.com, pub-0000000000000000, DIRECT, f08c47fec0942fa0`.
+
+Ads need a development build (`npx expo run:ios` or `run:android`); Expo Go has no AdMob.
+
+**Sentry** (crash and error reports)
+
+1. Create a React Native project in Sentry and set `EXPO_PUBLIC_SENTRY_DSN`.
+2. Release builds upload source maps while building. Set `SENTRY_ORG`, `SENTRY_PROJECT` and
+   `SENTRY_AUTH_TOKEN` (an EAS secret) where they're built, or
+   `SENTRY_DISABLE_AUTO_UPLOAD=true` to skip the upload. Without one of these a release build
+   stops at the upload step. Debug builds don't upload.
+3. In the project's Security & Privacy settings, turn on "Prevent Storing of IP Addresses".
+   The app doesn't send them, but Sentry can read one from the connection.
+
+**PostHog** (product analytics)
+
+1. Set `EXPO_PUBLIC_POSTHOG_KEY`, and `EXPO_PUBLIC_POSTHOG_HOST` for an EU project. Use a
+   separate project for development so test data stays out of the real numbers.
+2. In the project settings, turn on "Discard client IP data".
+3. The funnel is `listing_created` → `offer_sent` → `order_paid` → `handoff_completed`. A
+   seller and a buyer take different steps, so count it per listing: every event names its
+   listing in `listing_id` and in the `listing` group. With group analytics (a paid PostHog
+   add-on), aggregate the funnel by `listing`; without it, use a SQL insight on `listing_id`.
+
 ## Scripts
 
 | Command                                                    | What it does                                                                      |
@@ -466,3 +512,45 @@ promoted sale and a 48-hour protection window.
   nobody chatted about or ordered. Their other listings are archived, so chats, orders and
   reviews still make sense to the other people in them. The account function then deletes
   their sign-in; if it stops partway, the jobs function finishes the deletion.
+
+## How promoted listings work
+
+- A seller promotes a live listing from its page. A promotion runs 7 days. A seller can run
+  up to 10 at once, on listings priced $1 or more.
+- Nothing is charged up front. An order opened while the promotion runs records it, and the
+  campus's promotion fee (8% unless changed in the console) comes out of the seller's
+  transfer: `seller_payout_cents` is the item price minus the fee. The ledger shows the
+  charge and the smaller transfer, so on a $25 sale the buyer pays $27.24, the seller gets
+  $23.00 and Cirqlu keeps $4.24. The console's take rate counts both fees. The rate is copied
+  to the promotion when it starts, so a later change to the campus's fee doesn't touch it.
+- Because it's a fee on a sale of a physical item paid through Stripe, no Apple or Google
+  in-app purchase is involved.
+- A promotion ends when its 7 days pass (pg_cron checks every 10 minutes, and the seller is
+  notified), when the listing is sold, archived, unposted or taken down, or when the seller
+  stops it.
+- The feed and search place promoted listings at the 2nd, 8th, 14th and later every 6th
+  position, labeled "Promoted". `promoted_listings` returns the ones that match the same
+  filters, in random order, so they take turns. A listing never shows twice.
+- Sellers see views and opens. A view counts when half the card is on screen for half a
+  second; an open when it's tapped. Each counts once per person per day, and the seller's own
+  don't count.
+
+## What ads and analytics collect
+
+- **Ads:** a native ad after every 10 listings in the home feed and a banner on other
+  people's listing pages. No ads in chat, checkout, orders or payouts. After sign-up the app
+  asks for consent in this order: Google's consent form where privacy laws require one, then
+  on iPhone Cirqlu's own explanation followed by Apple's tracking prompt. Ads are
+  personalized only when both allow it; otherwise they're non-personalized. Me > Ad privacy
+  reopens the choices. Ads are limited to content rated for teens.
+- **Crash reports (Sentry):** crashes, and errors that point to a bug in Cirqlu. Errors people
+  or networks cause (no signal, a wrong code, input the rules turn down) aren't sent. Reports
+  name the account by its id and campus, never by name or email. Before a report leaves the
+  phone, email addresses are removed, URLs lose their query strings (a bank's return URL
+  carries a payment secret), and taps are recorded by the control's test id rather than its
+  text. No screenshots, screen layouts or IP addresses are sent.
+- **Analytics (PostHog):** when the app opens and goes to the background, which screens are
+  opened (by route, such as `/listing/[id]`, without the id) and the four funnel events with
+  their amounts and listing and order ids. The person is the account id, with the campus.
+  No location lookup and no session recording. Students can turn it off under Me > Share
+  usage data; the choice stays after signing out.

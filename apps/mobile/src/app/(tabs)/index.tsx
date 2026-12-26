@@ -20,6 +20,7 @@ import {
 import { useUnreadCounts } from '@/features/chat/queries';
 import { useListingSearch } from '@/features/listings/queries';
 import { useMyProfile } from '@/features/profile/queries';
+import { usePlacedListings } from '@/features/promotions/queries';
 import { friendlyError } from '@/lib/errors';
 import { usePullToRefresh } from '@/lib/use-pull-to-refresh';
 import { useTheme } from '@/theme';
@@ -44,7 +45,10 @@ export default function HomeScreen() {
     [kind, categoryId],
   );
   const feed = useListingSearch(params);
-  const { refreshing, onRefresh } = usePullToRefresh(feed.refetch);
+  const { listings, promotedIds, refetchPromoted } = usePlacedListings(params, feed.data);
+  const { refreshing, onRefresh } = usePullToRefresh(() =>
+    Promise.all([feed.refetch(), refetchPromoted()]),
+  );
 
   const header = (
     <View style={{ gap: spacing.lg, paddingTop: spacing.lg, paddingBottom: spacing.xl }}>
@@ -113,7 +117,9 @@ export default function HomeScreen() {
   return (
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: colors.background }}>
       <ListingGrid
-        listings={feed.data ?? []}
+        listings={listings}
+        promotedIds={promotedIds}
+        ads
         header={header}
         empty={empty}
         onEndReached={() => {

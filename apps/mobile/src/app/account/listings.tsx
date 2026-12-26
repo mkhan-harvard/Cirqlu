@@ -6,6 +6,7 @@ import { ListingGrid } from '@/components/listings/listing-grid';
 import { EmptyState, ErrorState, LoadingState, SegmentedControl } from '@/components/ui';
 import type { MyListingsTab } from '@/features/listings/api';
 import { useMyListings } from '@/features/listings/queries';
+import { useMyPromotedListingIds } from '@/features/promotions/queries';
 import { friendlyError } from '@/lib/errors';
 import { usePullToRefresh } from '@/lib/use-pull-to-refresh';
 import { useTheme } from '@/theme';
@@ -29,11 +30,15 @@ export default function MyListingsScreen() {
   const { spacing } = useTheme();
   const [tab, setTab] = useState<MyListingsTab>('active');
   const listings = useMyListings(tab);
-  const { refreshing, onRefresh } = usePullToRefresh(listings.refetch);
+  const promoted = useMyPromotedListingIds();
+  const { refreshing, onRefresh } = usePullToRefresh(() =>
+    Promise.all([listings.refetch(), promoted.refetch()]),
+  );
 
   return (
     <ListingGrid
       listings={listings.data ?? []}
+      promotedIds={promoted.data}
       showStatus
       header={
         <View style={{ paddingVertical: spacing.lg }}>

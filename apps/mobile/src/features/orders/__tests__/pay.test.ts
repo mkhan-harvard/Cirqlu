@@ -6,6 +6,7 @@ type SheetResult = { error?: { code: string; message: string; localizedMessage?:
 const mockInitPaymentSheet = jest.fn<(params: Record<string, unknown>) => Promise<SheetResult>>();
 const mockPresentPaymentSheet = jest.fn<() => Promise<SheetResult>>();
 const mockStartCheckout = jest.fn<(orderId: string) => Promise<unknown>>();
+const mockTrack = jest.fn();
 
 jest.mock('@stripe/stripe-react-native', () => ({
   useStripe: () => ({
@@ -15,6 +16,9 @@ jest.mock('@stripe/stripe-react-native', () => ({
 }));
 jest.mock('expo-linking', () => ({ createURL: (path: string) => `cirqlu://${path}` }));
 jest.mock('@/lib/env', () => ({ env: { stripePublishableKey: 'pk_test_123' } }));
+jest.mock('@/lib/analytics', () => ({
+  track: (...args: unknown[]) => mockTrack(...args),
+}));
 jest.mock('../api', () => ({
   startCheckout: (orderId: string) => mockStartCheckout(orderId),
 }));
@@ -40,6 +44,17 @@ const awaitingPayment = {
   payment_due_at: '2026-12-01T15:30:00.000Z',
 };
 
+const order = {
+  id: 'order-1',
+  listing_id: 'listing-1',
+  kind: 'item' as const,
+  item_cents: 2500,
+  buyer_fee_cents: 224,
+  total_cents: 2724,
+  promo_fee_cents: 200,
+  offer_id: null,
+};
+
 async function payHook() {
   const { result } = await renderHook(() => usePayOrder());
   return result.current;
@@ -50,6 +65,7 @@ describe('usePayOrder', () => {
     mockInitPaymentSheet.mockReset().mockResolvedValue({});
     mockPresentPaymentSheet.mockReset().mockResolvedValue({});
     mockStartCheckout.mockReset();
+    mockTrack.mockReset();
   });
 
   it('pays with PaymentSheet, then records the payment', async () => {
@@ -58,8 +74,20 @@ describe('usePayOrder', () => {
       .mockResolvedValueOnce({ status: 'paid' });
     const pay = await payHook();
 
-    await expect(pay('order-1', 'sam@college.edu')).resolves.toBe('paid');
+    await expect(pay(order, 'sam@college.edu')).resolves.toBe('paid');
     expect(mockStartCheckout).toHaveBeenCalledTimes(2);
+    expect(mockStartCheckout).toHaveBeenCalledWith('order-1');
+    expect(mockTrack).toHaveBeenCalledTimes(1);
+    expect(mockTrack).toHaveBeenCalledWith('order_paid', {
+      listing_id: 'listing-1',
+      order_id: 'order-1',
+      kind: 'item',
+      item_cents: 2500,
+      buyer_fee_cents: 224,
+      total_cents: 2724,
+      promoted: true,
+      from_offer: false,
+    });
     expect(mockInitPaymentSheet).toHaveBeenCalledWith(
       expect.objectContaining({
         merchantDisplayName: 'Cirqlu',
@@ -79,16 +107,19 @@ describe('usePayOrder', () => {
     });
     const pay = await payHook();
 
-    await expect(pay('order-1', null)).resolves.toBe('canceled');
+    await expect(pay(order, null)).resolves.toBe('canceled');
     expect(mockStartCheckout).toHaveBeenCalledTimes(1);
+    expect(mockTrack).not.toHaveBeenCalled();
   });
 
   it("skips the sheet when the order doesn't need paying anymore", async () => {
     mockStartCheckout.mockResolvedValue({ status: 'paid' });
     const pay = await payHook();
 
-    await expect(pay('order-1', null)).resolves.toBe('paid');
+    await expect(pay(order, null)).resolves.toBe('paid');
     expect(mockInitPaymentSheet).not.toHaveBeenCalled();
+    // Paid earlier (another tap, another phone): that payment was already counted.
+    expect(mockTrack).not.toHaveBeenCalled();
   });
 
   it("shows Stripe's message when the card is declined", async () => {
@@ -102,6 +133,7 @@ describe('usePayOrder', () => {
     });
     const pay = await payHook();
 
-    await expect(pay('order-1', null)).rejects.toThrow('Your card was declined.');
+    await expect(pay(order, null)).rejects.toThrow('Your card was declined.');
+    expect(mockTrack).not.toHaveBeenCalled();
   });
 });

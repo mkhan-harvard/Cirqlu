@@ -1,4 +1,4 @@
-import { describe, expect, it, jest } from '@jest/globals';
+import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { screen, userEvent } from '@testing-library/react-native';
 
 import type { ListingCardData } from '@/features/listings/api';
@@ -7,7 +7,11 @@ import { renderWithQueries } from '@/test/render';
 import { cardDetails, ListingCard } from '../listing-card';
 
 const mockPush = jest.fn();
+const mockOpened = jest.fn();
 jest.mock('expo-router', () => ({ useRouter: () => ({ push: mockPush }) }));
+jest.mock('@/features/promotions/activity', () => ({
+  promotionActivity: { opened: (id: string) => mockOpened(id), seen: jest.fn() },
+}));
 jest.mock('@/lib/supabase', () => ({
   supabase: {
     storage: {
@@ -52,6 +56,11 @@ const haircut: ListingCardData = {
 };
 
 describe('ListingCard', () => {
+  beforeEach(() => {
+    mockPush.mockReset();
+    mockOpened.mockReset();
+  });
+
   it('shows the price, title and condition of an item', async () => {
     await renderWithQueries(<ListingCard listing={fridge} />);
     expect(screen.getByText('$60')).toBeOnTheScreen();
@@ -81,6 +90,32 @@ describe('ListingCard', () => {
     expect(screen.queryByText('Sold')).not.toBeOnTheScreen();
     await rerender(<ListingCard listing={sold} showStatus />);
     expect(screen.getByText('Sold')).toBeOnTheScreen();
+  });
+
+  it('labels a promoted listing and counts the open for its seller', async () => {
+    const user = userEvent.setup();
+    await renderWithQueries(<ListingCard listing={fridge} promoted />);
+    expect(screen.getByText('Promoted')).toBeOnTheScreen();
+    await user.press(screen.getByRole('button', { name: 'Promoted: Mini fridge, 3.2 cu ft, $60' }));
+    expect(mockOpened).toHaveBeenCalledWith('listing-1');
+    expect(mockPush).toHaveBeenCalledWith({
+      pathname: '/listing/[id]',
+      params: { id: 'listing-1' },
+    });
+  });
+
+  it('counts nothing when an ordinary card or the seller’s own card is opened', async () => {
+    const user = userEvent.setup();
+    const { rerender } = await renderWithQueries(<ListingCard listing={fridge} />);
+    expect(screen.queryByText('Promoted')).not.toBeOnTheScreen();
+    await user.press(screen.getByTestId('listing-card-listing-1'));
+
+    await rerender(<ListingCard listing={fridge} promoted showStatus />);
+    expect(screen.getByText('Promoted')).toBeOnTheScreen();
+    await user.press(screen.getByTestId('listing-card-listing-1'));
+
+    expect(mockPush).toHaveBeenCalledTimes(2);
+    expect(mockOpened).not.toHaveBeenCalled();
   });
 });
 

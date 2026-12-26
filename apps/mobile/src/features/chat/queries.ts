@@ -9,6 +9,7 @@ import { randomUUID } from 'expo-crypto';
 import { useEffect } from 'react';
 
 import type { LocalImage } from '@/features/media/images';
+import { track } from '@/lib/analytics';
 import { listenToTopic } from '@/lib/realtime';
 import { useAuth } from '@/providers/auth-provider';
 
@@ -279,19 +280,37 @@ function useRefreshAfterOffer(conversationId: string) {
   };
 }
 
-export function useMakeOffer(conversationId: string) {
-  const refresh = useRefreshAfterOffer(conversationId);
+type ConversationRef = Pick<ConversationSummary, 'id' | 'listing_id'>;
+
+export function useMakeOffer(conversation: ConversationRef) {
+  const refresh = useRefreshAfterOffer(conversation.id);
   return useMutation({
-    mutationFn: (offer: OfferRequest) => makeOffer(conversationId, offer),
+    mutationFn: (offer: OfferRequest) => makeOffer(conversation.id, offer),
+    onSuccess: (_data, offer) =>
+      track('offer_sent', {
+        listing_id: conversation.listing_id,
+        amount_cents: offer.amountCents,
+        counter: false,
+      }),
     onSettled: refresh,
   });
 }
 
-export function useRespondToOffer(conversationId: string) {
-  const refresh = useRefreshAfterOffer(conversationId);
+export function useRespondToOffer(conversation: ConversationRef) {
+  const refresh = useRefreshAfterOffer(conversation.id);
   return useMutation({
     mutationFn: ({ offerId, response }: { offerId: string; response: OfferResponse }) =>
       respondToOffer(offerId, response),
+    onSuccess: (_data, { response }) => {
+      // A counter is a new offer from the other side.
+      if (response.action === 'counter') {
+        track('offer_sent', {
+          listing_id: conversation.listing_id,
+          amount_cents: response.amountCents,
+          counter: true,
+        });
+      }
+    },
     onSettled: refresh,
   });
 }

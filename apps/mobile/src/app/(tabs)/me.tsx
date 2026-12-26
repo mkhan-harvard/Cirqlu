@@ -1,11 +1,14 @@
 import { useRouter } from 'expo-router';
 import { View } from 'react-native';
 
+import { UsageDataSwitch } from '@/components/app/usage-data-switch';
 import { AccountNotice } from '@/components/safety/account-notice';
 import { Avatar, Badge, Button, Card, Icon, ListRow, Screen, Text } from '@/components/ui';
+import { useAds } from '@/features/ads/ads-provider';
 import { publicImageUrl } from '@/features/media/images';
 import { useMyProfile } from '@/features/profile/queries';
 import { useMyShop } from '@/features/shops/queries';
+import { analyticsAvailable } from '@/lib/analytics';
 import { contactSupport, SUPPORT_EMAIL } from '@/lib/support';
 import { useAuth } from '@/providers/auth-provider';
 import { useTheme } from '@/theme';
@@ -16,6 +19,7 @@ export default function MeScreen() {
   const { session, signOut } = useAuth();
   const { data: profile } = useMyProfile();
   const { data: shop } = useMyShop();
+  const { openAdChoices } = useAds();
   if (!profile) return null;
 
   return (
@@ -100,7 +104,21 @@ export default function MeScreen() {
           onPress={() => router.push('/account/blocked')}
           testID="blocked-row"
         />
+        {openAdChoices ? (
+          <ListRow
+            icon="shield"
+            label="Ad privacy"
+            onPress={() => void openAdChoices()}
+            testID="ad-privacy-row"
+          />
+        ) : null}
       </Card>
+
+      {analyticsAvailable ? (
+        <Card>
+          <UsageDataSwitch />
+        </Card>
+      ) : null}
 
       <Card>
         <Row label="Campus" value={profile.campus?.name ?? 'Staff'} />

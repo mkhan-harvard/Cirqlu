@@ -12,7 +12,9 @@ import {
   timeAgo,
 } from '@cirqlu/shared';
 
+import { ListingBanner } from '@/components/ads/listing-banner';
 import { PhotoCarousel } from '@/components/listings/photo-carousel';
+import { PromotionCard } from '@/components/promotions/promotion-card';
 import { AccountNotice } from '@/components/safety/account-notice';
 import { ReportSheet } from '@/components/safety/report-sheet';
 import {
@@ -155,6 +157,8 @@ function ListingView({ listing, isOwner }: { listing: ListingDetail; isOwner: bo
             {posted} · {saves}
           </Text>
 
+          {isOwner ? <PromotionCard listing={listing} /> : null}
+
           <SellerCard listing={listing} />
 
           {!isOwner ? (
@@ -163,6 +167,7 @@ function ListingView({ listing, isOwner }: { listing: ListingDetail; isOwner: bo
                 icon="shield"
                 body="Meet somewhere public on campus, like a library lobby or dining hall, and check what you're buying before you pay."
               />
+              <ListingBanner />
               <Pressable
                 accessibilityRole="button"
                 onPress={() => setReporting(true)}
@@ -488,7 +493,7 @@ function BuyerActions({ listing }: { listing: ListingDetail }) {
 function OwnerActions({ listing }: { listing: ListingDetail }) {
   const router = useRouter();
   const { spacing } = useTheme();
-  const setStatus = useSetListingStatus(listing.id);
+  const setStatus = useSetListingStatus(listing);
   const remove = useDeleteListing(listing.id);
   const [error, setError] = useState<string | null>(null);
   const busy = setStatus.isPending || remove.isPending;

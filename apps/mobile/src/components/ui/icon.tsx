@@ -103,6 +103,9 @@ const icons = {
   help: { ios: 'questionmark.circle', android: 'help', web: 'help' },
   gavel: { ios: 'hammer', android: 'gavel', web: 'gavel' },
   unlock: { ios: 'lock.open', android: 'lock_open', web: 'lock_open' },
+  promote: { ios: 'megaphone', android: 'campaign', web: 'campaign' },
+  eye: { ios: 'eye', android: 'visibility', web: 'visibility' },
+  pointer: { ios: 'hand.tap', android: 'touch_app', web: 'touch_app' },
 } satisfies Record<string, SymbolViewProps['name']>;
 
 export type IconName = keyof typeof icons;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
 
-import { friendlyError } from '../errors';
+import { describeError, friendlyError } from '../errors';
 
 describe('friendlyError', () => {
   it('explains network failures', () => {
@@ -65,5 +65,35 @@ describe('friendlyError', () => {
   it('copes with values that are not errors', () => {
     expect(friendlyError(undefined)).toBe('Something went wrong. Please try again.');
     expect(friendlyError('boom')).toBe('Something went wrong. Please try again.');
+  });
+});
+
+describe('describeError', () => {
+  const expected = (error: unknown) => describeError(error).expected;
+
+  it('treats what people and networks cause as expected', () => {
+    expect(expected(new TypeError('Network request failed'))).toBe(true);
+    expect(expected({ status: 429, message: 'x' })).toBe(true);
+    expect(expected({ code: 'otp_expired', message: 'x' })).toBe(true);
+    expect(expected({ code: '22023', message: 'Enter a price.' })).toBe(true);
+    expect(expected({ code: '23505', message: 'duplicate key value violates…' })).toBe(true);
+    expect(expected({ code: '42501', message: "You can't message this seller." })).toBe(true);
+    expect(expected({ code: 'PGRST116', message: 'x' })).toBe(true);
+    expect(expected({ name: 'AppError', status: 409, message: 'That listing sold.' })).toBe(true);
+  });
+
+  it('flags what points to a bug in Cirqlu', () => {
+    expect(expected({ code: 'XX000', message: 'internal error' })).toBe(false);
+    expect(expected({ code: '42501', message: 'permission denied for table offers' })).toBe(false);
+    expect(expected({ name: 'AppError', status: 500, message: 'Something went wrong.' })).toBe(
+      false,
+    );
+    expect(expected(new Error('undefined is not a function'))).toBe(false);
+    expect(expected(undefined)).toBe(false);
+  });
+
+  it('gives the same message as friendlyError', () => {
+    const error = { code: '42501', message: 'permission denied for table offers' };
+    expect(describeError(error).message).toBe(friendlyError(error));
   });
 });

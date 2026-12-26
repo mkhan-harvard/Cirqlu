@@ -6,6 +6,7 @@ export * from './card';
 export * from './chip';
 export * from './icon';
 export * from './icon-button';
+export * from './info-point';
 export * from './list-row';
 export * from './logo';
 export * from './notice';

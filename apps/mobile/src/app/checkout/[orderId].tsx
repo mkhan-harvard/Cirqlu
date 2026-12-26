@@ -78,7 +78,7 @@ function Checkout({ order }: { order: Order }) {
     setError(null);
     setPaying(true);
     try {
-      const outcome = await pay(order.id, session?.user.email ?? null);
+      const outcome = await pay(order, session?.user.email ?? null);
       if (outcome !== 'canceled') {
         refreshOrder(queryClient, order);
         router.replace({ pathname: '/order/[id]', params: { id: order.id } });

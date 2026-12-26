@@ -11,6 +11,8 @@ import type { ListingKind } from '@cirqlu/shared';
 
 import type { IconName } from '@/components/ui';
 import { isIconName } from '@/components/ui/icon';
+import { promotionKeys } from '@/features/promotions/queries';
+import { track } from '@/lib/analytics';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/providers/auth-provider';
 
@@ -194,6 +196,20 @@ export function useSaveListing() {
   const mutation = useMutation({
     mutationFn: (input: Omit<SaveListingInput, 'userId' | 'onProgress'>) =>
       saveListing({ ...input, userId: session!.user.id, onProgress: setProgress }),
+    onSuccess: (listingId, input) => {
+      // A listing counts once, when it first goes up. Relisting doesn't count again.
+      const firstPost = !input.listing || input.listing.status === 'draft';
+      if (input.publish && firstPost) {
+        track('listing_created', {
+          listing_id: listingId,
+          kind: input.row.kind,
+          category_id: input.row.category_id,
+          price_cents: input.row.price_cents,
+          photos: input.photos.length,
+          from_draft: !!input.listing,
+        });
+      }
+    },
     onSettled: () => {
       setProgress(null);
       return queryClient.invalidateQueries({ queryKey: listingKeys.all });
@@ -202,11 +218,31 @@ export function useSaveListing() {
   return { ...mutation, progress };
 }
 
-export function useSetListingStatus(id: string) {
+export function useSetListingStatus(
+  listing: Pick<ListingDetail, 'id' | 'status' | 'kind' | 'category_id' | 'price_cents' | 'media'>,
+) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (status: SellerStatusChange) => setListingStatus(id, status),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: listingKeys.all }),
+    mutationFn: (status: SellerStatusChange) => setListingStatus(listing.id, status),
+    onSuccess: (_data, status) => {
+      // Posting a saved draft is when it first goes up.
+      if (status === 'active' && listing.status === 'draft') {
+        track('listing_created', {
+          listing_id: listing.id,
+          kind: listing.kind,
+          category_id: listing.category_id,
+          price_cents: listing.price_cents,
+          photos: listing.media.length,
+          from_draft: true,
+        });
+      }
+    },
+    // Selling, archiving or unposting a listing ends its promotion.
+    onSettled: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: listingKeys.all }),
+        queryClient.invalidateQueries({ queryKey: promotionKeys.all }),
+      ]),
   });
 }
 
@@ -216,7 +252,10 @@ export function useDeleteListing(id: string) {
     mutationFn: () => deleteListing(id),
     onSuccess: () => {
       queryClient.removeQueries({ queryKey: listingKeys.detail(id) });
-      return queryClient.invalidateQueries({ queryKey: listingKeys.all });
+      return Promise.all([
+        queryClient.invalidateQueries({ queryKey: listingKeys.all }),
+        queryClient.invalidateQueries({ queryKey: promotionKeys.all }),
+      ]);
     },
   });
 }

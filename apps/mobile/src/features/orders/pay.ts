@@ -8,6 +8,7 @@ import { env } from '@/lib/env';
 import { AppError } from '@/lib/functions';
 
 import { startCheckout } from './api';
+import { trackOrderPaid, type PayableOrder } from './funnel';
 
 /** Why this build can't take payments, or null when it can. */
 export const paymentsUnavailableReason: string | null = env.stripePublishableKey
@@ -25,9 +26,9 @@ export function usePayOrder() {
   const { initPaymentSheet, presentPaymentSheet } = useStripe();
 
   return useCallback(
-    async (orderId: string, email: string | null): Promise<PayOutcome> => {
+    async (order: PayableOrder, email: string | null): Promise<PayOutcome> => {
       if (paymentsUnavailableReason) throw new AppError(paymentsUnavailableReason, 400);
-      const session = await startCheckout(orderId);
+      const session = await startCheckout(order.id);
       if (session.status !== 'awaiting_payment') return session.status;
 
       const { error: setupError } = await initPaymentSheet({
@@ -52,8 +53,9 @@ export function usePayOrder() {
         if (String(error.code) === 'Canceled') return 'canceled';
         throw new AppError(error.localizedMessage ?? error.message, 402);
       }
+      trackOrderPaid(order);
       // Paid. Asking again records it now instead of waiting for Stripe's webhook.
-      const after = await startCheckout(orderId).catch(() => null);
+      const after = await startCheckout(order.id).catch(() => null);
       return after?.status ?? 'paid';
     },
     [initPaymentSheet, presentPaymentSheet],

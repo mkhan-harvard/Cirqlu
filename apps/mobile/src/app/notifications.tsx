@@ -38,6 +38,7 @@ const icons: Record<NotificationKind, IconName> = {
   account_status: 'lock',
   dispute_resolved: 'gavel',
   handoff_unlocked: 'unlock',
+  promotion_ended: 'promote',
 };
 
 export default function NotificationsScreen() {

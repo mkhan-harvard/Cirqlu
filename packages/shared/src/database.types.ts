@@ -1082,6 +1082,7 @@ export type Database = {
           payment_cancelled_at: string | null;
           payment_due_at: string;
           promo_fee_cents: number;
+          promotion_id: string | null;
           protection_ends_at: string | null;
           protection_hours: number;
           quantity: number;
@@ -1126,6 +1127,7 @@ export type Database = {
           payment_cancelled_at?: string | null;
           payment_due_at: string;
           promo_fee_cents?: number;
+          promotion_id?: string | null;
           protection_ends_at?: string | null;
           protection_hours: number;
           quantity: number;
@@ -1169,6 +1171,7 @@ export type Database = {
           payment_cancelled_at?: string | null;
           payment_due_at?: string;
           promo_fee_cents?: number;
+          promotion_id?: string | null;
           protection_ends_at?: string | null;
           protection_hours?: number;
           quantity?: number;
@@ -1231,6 +1234,13 @@ export type Database = {
             columns: ['offer_id'];
             isOneToOne: false;
             referencedRelation: 'offers';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'orders_promotion_id_fkey';
+            columns: ['promotion_id'];
+            isOneToOne: false;
+            referencedRelation: 'promotions';
             referencedColumns: ['id'];
           },
           {
@@ -1332,6 +1342,77 @@ export type Database = {
           pattern?: string;
         };
         Relationships: [];
+      };
+      promotions: {
+        Row: {
+          campus_id: string;
+          clicks: number;
+          created_at: string;
+          ended_at: string | null;
+          ends_at: string;
+          id: string;
+          impressions: number;
+          listing_id: string;
+          rate_bps: number;
+          seller_id: string;
+          starts_at: string;
+          status: Database['public']['Enums']['promotion_status'];
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          campus_id: string;
+          clicks?: number;
+          created_at?: string;
+          ended_at?: string | null;
+          ends_at: string;
+          id?: string;
+          impressions?: number;
+          listing_id: string;
+          rate_bps: number;
+          seller_id: string;
+          starts_at?: string;
+          status?: Database['public']['Enums']['promotion_status'];
+          updated_at?: string;
+        };
+        Update: {
+          campus_id?: string;
+          clicks?: number;
+          created_at?: string;
+          ended_at?: string | null;
+          ends_at?: string;
+          id?: string;
+          impressions?: number;
+          listing_id?: string;
+          rate_bps?: number;
+          seller_id?: string;
+          starts_at?: string;
+          status?: Database['public']['Enums']['promotion_status'];
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'promotions_campus_id_fkey';
+            columns: ['campus_id'];
+            isOneToOne: false;
+            referencedRelation: 'campuses';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'promotions_listing_id_fkey';
+            columns: ['listing_id'];
+            isOneToOne: false;
+            referencedRelation: 'listings';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'promotions_seller_id_fkey';
+            columns: ['seller_id'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+        ];
       };
       push_tokens: {
         Row: {
@@ -1720,6 +1801,13 @@ export type Database = {
     };
     Functions: {
       account_deletion_blockers: { Args: Record<PropertyKey, never>; Returns: string[] };
+      account_files: {
+        Args: { p_user_id: string };
+        Returns: {
+          bucket_id: string;
+          name: string;
+        }[];
+      };
       admin_refund_order: {
         Args: { p_note?: string; p_order_id: string };
         Returns: Database['public']['Enums']['order_status'];
@@ -2019,6 +2107,63 @@ export type Database = {
           payment_intent_id: string;
         }[];
       };
+      promote_listing: { Args: { p_listing_id: string }; Returns: string };
+      promoted_listings: {
+        Args: {
+          p_category_id?: string;
+          p_conditions?: Database['public']['Enums']['item_condition'][];
+          p_kind?: Database['public']['Enums']['listing_kind'];
+          p_limit?: number;
+          p_max_price_cents?: number;
+          p_min_price_cents?: number;
+          p_query?: string;
+        };
+        Returns: {
+          bumped_at: string | null;
+          campus_id: string;
+          category_id: string;
+          condition: Database['public']['Enums']['item_condition'] | null;
+          cover_thumb_path: string | null;
+          created_at: string;
+          description: string;
+          duration_minutes: number | null;
+          favorites_count: number;
+          id: string;
+          kind: Database['public']['Enums']['listing_kind'];
+          location_note: string | null;
+          negotiable: boolean;
+          photo_count: number;
+          price_cents: number;
+          price_unit: Database['public']['Enums']['price_unit'];
+          published_at: string | null;
+          quantity: number;
+          removal_kind: string | null;
+          removed_at: string | null;
+          removed_reason: string | null;
+          search: unknown;
+          seller_id: string;
+          shop_id: string | null;
+          sold_at: string | null;
+          status: Database['public']['Enums']['listing_status'];
+          status_before_removal: Database['public']['Enums']['listing_status'] | null;
+          title: string;
+          updated_at: string;
+        }[];
+        SetofOptions: {
+          from: '*';
+          to: 'listings';
+          isOneToOne: false;
+          isSetofReturn: true;
+        };
+      };
+      promotion_quote: {
+        Args: { p_listing_id: string };
+        Returns: {
+          days: number;
+          fee_cents: number;
+          rate_bps: number;
+        }[];
+      };
       quote_checkout: {
         Args: { p_listing_id: string; p_quantity?: number };
         Returns: {
@@ -2033,6 +2178,10 @@ export type Database = {
         Returns: undefined;
       };
       record_payment_cancelled: { Args: { p_order_id: string }; Returns: undefined };
+      record_promotion_activity: {
+        Args: { p_opened?: string[]; p_seen?: string[] };
+        Returns: undefined;
+      };
       record_refund: {
         Args: { p_amount_cents: number; p_order_id: string; p_refund_id: string };
         Returns: undefined;
@@ -2171,11 +2320,13 @@ export type Database = {
         }[];
       };
       start_conversation: { Args: { p_listing_id: string }; Returns: string };
+      stop_promotion: { Args: { p_listing_id: string }; Returns: undefined };
       submit_review: {
         Args: { p_body?: string; p_order_id: string; p_rating: number };
         Returns: string;
       };
       unblock_user: { Args: { p_user_id: string }; Returns: undefined };
+      unfinished_account_deletions: { Args: { p_limit?: number }; Returns: string[] };
       unread_counts: {
         Args: Record<PropertyKey, never>;
         Returns: {
@@ -2237,7 +2388,8 @@ export type Database = {
         | 'report_resolved'
         | 'account_status'
         | 'dispute_resolved'
-        | 'handoff_unlocked';
+        | 'handoff_unlocked'
+        | 'promotion_ended';
       offer_status: 'pending' | 'accepted' | 'declined' | 'countered' | 'withdrawn' | 'expired';
       order_status:
         | 'awaiting_payment'
@@ -2248,6 +2400,7 @@ export type Database = {
         | 'cancelled'
         | 'refunded';
       price_unit: 'each' | 'session' | 'hour';
+      promotion_status: 'active' | 'ended' | 'stopped';
       push_platform: 'ios' | 'android';
       report_reason: 'scam' | 'prohibited' | 'harassment' | 'spam' | 'misleading' | 'other';
       report_status: 'open' | 'resolved' | 'dismissed';
@@ -2394,6 +2547,7 @@ export const Constants = {
         'account_status',
         'dispute_resolved',
         'handoff_unlocked',
+        'promotion_ended',
       ],
       offer_status: ['pending', 'accepted', 'declined', 'countered', 'withdrawn', 'expired'],
       order_status: [
@@ -2406,6 +2560,7 @@ export const Constants = {
         'refunded',
       ],
       price_unit: ['each', 'session', 'hour'],
+      promotion_status: ['active', 'ended', 'stopped'],
       push_platform: ['ios', 'android'],
       report_reason: ['scam', 'prohibited', 'harassment', 'spam', 'misleading', 'other'],
       report_status: ['open', 'resolved', 'dismissed'],

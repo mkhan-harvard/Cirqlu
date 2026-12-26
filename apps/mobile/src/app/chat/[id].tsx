@@ -92,8 +92,8 @@ function Chat({
   useConversationLive(conversation.id);
   const sendText = useSendText(conversation.id);
   const sendPhoto = useSendPhoto(conversation.id);
-  const makeOffer = useMakeOffer(conversation.id);
-  const respond = useRespondToOffer(conversation.id);
+  const makeOffer = useMakeOffer(conversation);
+  const respond = useRespondToOffer(conversation);
   const { mutate: markRead } = useMarkRead(conversation.id);
   const setBlocked = useSetBlocked();
   const haveBlocked = useHaveBlocked(conversation.other_user_id);

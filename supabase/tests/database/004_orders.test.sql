@@ -346,7 +346,8 @@ select public.update_cashout('po_1', true);
 select public.update_cashout('po_1', true);
 select public.finish_cashout(pg_temp.id('c2'), null, 'Your bank declined the payout.');
 reset role;
-select is((select array_agg(row(amount_cents, status)::text order by amount_cents) from public.cashouts),
+select is((select array_agg(row(amount_cents, status)::text order by amount_cents) from public.cashouts
+            where user_id = 'd0000000-0000-4000-8000-0000000004a1'),
   array[row(1000, 'paid'::public.cashout_status)::text, row(1500, 'failed'::public.cashout_status)::text],
   'the first cash out is capped at what cleared; the second takes the rest');
 select pg_temp.act_as('d0000000-0000-4000-8000-0000000004a1');

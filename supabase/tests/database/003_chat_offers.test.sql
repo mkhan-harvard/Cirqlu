@@ -186,9 +186,10 @@ select pg_temp.act_as('d0000000-0000-4000-8000-0000000003a1');
 select is(
   (select count(*)::integer from public.notifications where kind = 'message' and read_at is null), 3,
   'the seller has a notification for each message');
+-- Everything in this test happens at the same now(), so look the message up by its text.
 select is(
-  (select row(title, body)::text from public.notifications where kind = 'message' order by created_at limit 1),
-  row('Bea Buyer', 'Is this still available?')::text,
+  (select title from public.notifications where kind = 'message' and body = 'Is this still available?'),
+  'Bea Buyer',
   'message notifications show the sender and the text');
 select is((select row(conversations, notifications)::text from public.unread_counts()), row(1, 0)::text,
   'unread counts: one conversation, and the bell ignores chat messages');

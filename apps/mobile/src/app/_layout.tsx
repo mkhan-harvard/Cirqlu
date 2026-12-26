@@ -5,26 +5,41 @@ import { useEffect, useMemo } from 'react';
 import { StyleSheet } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
+import { ScreenError } from '@/components/app/screen-error';
 import { ErrorState } from '@/components/ui';
+import { AdsProvider } from '@/features/ads/ads-provider';
 import { useOrdersLive } from '@/features/orders/queries';
 import { useMyProfile } from '@/features/profile/queries';
+import { startAnalytics } from '@/lib/analytics';
 import { friendlyError } from '@/lib/errors';
+import { startMonitoring, withMonitoring, wrapErrorBoundary } from '@/lib/monitoring';
+import { useScreenTracking, useTelemetryIdentity } from '@/lib/use-telemetry';
 import { AuthProvider, useAuth } from '@/providers/auth-provider';
 import { PaymentsProvider } from '@/providers/payments-provider';
 import { QueryProvider } from '@/providers/query-provider';
 import { useTheme } from '@/theme';
 
+// Both send nothing unless this build has their keys (see .env.example).
+startMonitoring();
+startAnalytics();
 void SplashScreen.preventAutoHideAsync();
 
-export default function RootLayout() {
+/** What shows when a screen crashes while drawing, instead of a blank app. */
+export const ErrorBoundary = wrapErrorBoundary(ScreenError);
+
+export default withMonitoring(RootLayout);
+
+function RootLayout() {
   return (
     <GestureHandlerRootView style={styles.fill}>
       <QueryProvider>
         <AuthProvider>
           <PaymentsProvider>
-            <NavigationTheme>
-              <RootNavigator />
-            </NavigationTheme>
+            <AdsProvider>
+              <NavigationTheme>
+                <RootNavigator />
+              </NavigationTheme>
+            </AdsProvider>
           </PaymentsProvider>
         </AuthProvider>
       </QueryProvider>
@@ -66,6 +81,8 @@ function RootNavigator() {
   // Orders change from both sides (and from Stripe), so they stay live on every screen,
   // including an order page opened straight from a link.
   useOrdersLive();
+  useTelemetryIdentity(profile.data);
+  useScreenTracking();
   const ready = !isLoading && (!session || !profile.isPending);
 
   useEffect(() => {

@@ -24,6 +24,7 @@ import {
 } from '@/features/listings/filters';
 import { categoryIcon, useCategories, useListingSearch } from '@/features/listings/queries';
 import { useRecentSearches } from '@/features/listings/recent-searches';
+import { usePlacedListings } from '@/features/promotions/queries';
 import { friendlyError } from '@/lib/errors';
 import { usePullToRefresh } from '@/lib/use-pull-to-refresh';
 import { maxContentWidth, useTheme } from '@/theme';
@@ -63,7 +64,12 @@ export default function SearchScreen() {
   const searching = query !== '' || filterCount > 0;
   const params = useMemo(() => filtersToParams(query, filters), [query, filters]);
   const results = useListingSearch(params, { enabled: searching });
-  const { refreshing, onRefresh } = usePullToRefresh(results.refetch);
+  const { listings, promotedIds, refetchPromoted } = usePlacedListings(params, results.data, {
+    enabled: searching,
+  });
+  const { refreshing, onRefresh } = usePullToRefresh(() =>
+    Promise.all([results.refetch(), refetchPromoted()]),
+  );
 
   const runSearch = (value: string) => {
     setText(value);
@@ -161,7 +167,8 @@ export default function SearchScreen() {
 
       {searching ? (
         <ListingGrid
-          listings={results.data ?? []}
+          listings={listings}
+          promotedIds={promotedIds}
           header={
             <View
               style={{
