@@ -3,6 +3,8 @@ import type { ColorValue } from 'react-native';
 
 import { useTheme, type ColorTokens } from '@/theme';
 
+import { filledSymbols } from './filled-symbols';
+
 /**
  * App icons. Each entry maps to an SF Symbol on iOS and a Material Symbol on Android and web,
  * so every platform gets its native icon style.
@@ -72,6 +74,19 @@ const icons = {
   },
   radioOff: { ios: 'circle', android: 'radio_button_unchecked', web: 'radio_button_unchecked' },
   retry: { ios: 'arrow.clockwise', android: 'refresh', web: 'refresh' },
+  // Orders, payments and payouts.
+  starOutline: { ios: 'star', android: 'star_border', web: 'star_border' },
+  bag: { ios: 'bag', android: 'shopping_bag', web: 'shopping_bag' },
+  card: { ios: 'creditcard', android: 'credit_card', web: 'credit_card' },
+  wallet: {
+    ios: 'wallet.bifold',
+    android: 'account_balance_wallet',
+    web: 'account_balance_wallet',
+  },
+  bank: { ios: 'building.columns', android: 'account_balance', web: 'account_balance' },
+  qr: { ios: 'qrcode', android: 'qr_code', web: 'qr_code' },
+  refund: { ios: 'arrow.uturn.backward.circle', android: 'undo', web: 'undo' },
+  thumbsUp: { ios: 'hand.thumbsup', android: 'thumb_up', web: 'thumb_up' },
   // Categories: the keys match categories.icon in the database.
   furniture: { ios: 'sofa', android: 'chair', web: 'chair' },
   textbooks: { ios: 'book.closed', android: 'menu_book', web: 'menu_book' },
@@ -89,6 +104,18 @@ const icons = {
 
 export type IconName = keyof typeof icons;
 
+/** Icons drawn filled: `.fill` SF Symbols on iOS, and Material's filled font elsewhere. */
+const filledIcons = new Set<IconName>([
+  'homeFilled',
+  'sellFilled',
+  'inboxFilled',
+  'personFilled',
+  'check',
+  'star',
+  'heartFilled',
+  'bellFilled',
+]);
+
 export function isIconName(value: string): value is IconName {
   return Object.prototype.hasOwnProperty.call(icons, value);
 }
@@ -103,9 +130,16 @@ export type IconProps = {
 
 export function Icon({ name, size = 22, color = 'text', tintColor }: IconProps) {
   const theme = useTheme();
+  const filled =
+    filledSymbols && filledIcons.has(name)
+      ? { ios: 'unspecified' as const, android: filledSymbols }
+      : undefined;
   return (
     <SymbolView
+      // SymbolView loads its font once, on mount, so switching fonts needs a new one.
+      key={filled ? 'filled' : 'outlined'}
       name={icons[name]}
+      weight={filled}
       size={size}
       tintColor={tintColor ?? theme.colors[color]}
       accessibilityElementsHidden

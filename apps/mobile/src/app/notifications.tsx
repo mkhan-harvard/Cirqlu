@@ -6,11 +6,11 @@ import { timeAgo, type NotificationKind } from '@cirqlu/shared';
 
 import { EmptyState, ErrorState, Icon, LoadingState, Text, type IconName } from '@/components/ui';
 import {
-  notificationConversationId,
   useMarkNotificationsRead,
   useNotifications,
   type AppNotification,
 } from '@/features/notifications/queries';
+import { notificationHref, notificationTarget } from '@/features/notifications/targets';
 import { friendlyError } from '@/lib/errors';
 import { usePullToRefresh } from '@/lib/use-pull-to-refresh';
 import { maxContentWidth, useTheme } from '@/theme';
@@ -23,6 +23,15 @@ const icons: Record<NotificationKind, IconName> = {
   offer_declined: 'close',
   offer_withdrawn: 'close',
   offer_expired: 'clock',
+  order_paid: 'card',
+  order_cancelled: 'close',
+  order_refunded: 'refund',
+  handoff_confirmed: 'thumbsUp',
+  order_released: 'wallet',
+  order_disputed: 'warning',
+  review_received: 'star',
+  payout_paid: 'bank',
+  payout_failed: 'warning',
 };
 
 export default function NotificationsScreen() {
@@ -57,7 +66,7 @@ export default function NotificationsScreen() {
           <EmptyState
             icon="bell"
             title="You're all caught up"
-            body="Offers, counteroffers and bookings show up here. Messages are in your inbox."
+            body="Offers, orders and payouts show up here. Messages are in your inbox."
           />
         )
       }
@@ -78,17 +87,15 @@ export default function NotificationsScreen() {
 function NotificationRow({ notification }: { notification: AppNotification }) {
   const router = useRouter();
   const { colors, spacing } = useTheme();
-  const conversationId = notificationConversationId(notification);
+  const target = notificationTarget(notification.data);
   const unread = !notification.read_at;
 
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`${unread ? 'New. ' : ''}${notification.title}. ${notification.body}. ${timeAgo(notification.created_at)}`}
-      disabled={!conversationId}
-      onPress={() =>
-        conversationId && router.push({ pathname: '/chat/[id]', params: { id: conversationId } })
-      }
+      disabled={!target}
+      onPress={() => target && router.push(notificationHref(target))}
       style={({ pressed }) => ({
         flexDirection: 'row',
         gap: spacing.md,

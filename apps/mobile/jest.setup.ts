@@ -10,3 +10,8 @@ jest.mock(
   'react-native-safe-area-context',
   () => jest.requireActual<{ default: object }>('react-native-safe-area-context/jest/mock').default,
 );
+
+// Stripe's SDK is native. Its Jest mock stands in for PaymentSheet and the provider.
+jest.mock('@stripe/stripe-react-native', () =>
+  jest.requireActual('@stripe/stripe-react-native/jest/mock'),
+);

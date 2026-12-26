@@ -6,6 +6,7 @@ import { useEffect } from 'react';
 import { Platform } from 'react-native';
 
 import { activeConversationId } from '@/features/chat/active';
+import { notificationTarget, type NotificationTarget } from '@/features/notifications/targets';
 import { supabase } from '@/lib/supabase';
 
 export type PushPermission = 'granted' | 'denied' | 'undetermined' | 'unsupported';
@@ -46,7 +47,7 @@ async function createAndroidChannels() {
     importance: AndroidImportance.HIGH,
   });
   await Notifications.setNotificationChannelAsync('activity', {
-    name: 'Offers and bookings',
+    name: 'Offers, orders and payouts',
     importance: AndroidImportance.DEFAULT,
   });
 }
@@ -99,15 +100,15 @@ export async function unregisterPush() {
   await supabase.rpc('unregister_push_token', { p_token: token });
 }
 
-/** Opens the chat a tapped notification is about, including one that launched the app. */
-export function useNotificationTaps(openConversation: (conversationId: string) => void) {
+/** Opens what a tapped notification is about, including one that launched the app. */
+export function useNotificationTaps(open: (target: NotificationTarget) => void) {
   const response = Notifications.useLastNotificationResponse();
   useEffect(() => {
     if (!response || response.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER) return;
     const { identifier, content } = response.notification.request;
     if (handledResponses.has(identifier)) return;
     handledResponses.add(identifier);
-    const conversationId = (content.data as Record<string, unknown> | undefined)?.conversation_id;
-    if (typeof conversationId === 'string') openConversation(conversationId);
-  }, [response, openConversation]);
+    const target = notificationTarget(content.data);
+    if (target) open(target);
+  }, [response, open]);
 }

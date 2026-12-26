@@ -1,6 +1,6 @@
 import { deflateSync } from 'node:zlib';
 
-import { test as base, expect, type Page } from '@playwright/test';
+import { test as base, expect, type Browser, type Page } from '@playwright/test';
 
 const MAILPIT = process.env.MAILPIT_URL ?? 'http://127.0.0.1:54324';
 
@@ -86,6 +86,16 @@ export async function signUp(page: Page, email: string, name: string) {
   await page.getByTestId('username-input').fill(`e2e_${runId()}`);
   await page.getByRole('button', { name: 'Start exploring' }).click();
   await expect(page.getByText(`Hi ${name.split(' ')[0]}`)).toBeVisible();
+}
+
+/** A signed-up student in their own browser, on the campus's time zone. */
+export async function student(browser: Browser, email: string, name: string) {
+  const context = await browser.newContext({ timezoneId: 'America/New_York' });
+  const page = await context.newPage();
+  // Accept the "Accept this offer?" style confirmations.
+  page.on('dialog', (dialog) => void dialog.accept());
+  await signUp(page, email, name);
+  return page;
 }
 
 export async function openTab(page: Page, name: 'Home' | 'Search' | 'Sell' | 'Inbox' | 'Me') {

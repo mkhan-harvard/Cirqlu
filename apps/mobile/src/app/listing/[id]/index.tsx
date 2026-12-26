@@ -4,7 +4,13 @@ import { useState } from 'react';
 import { Platform, Pressable, ScrollView, Share, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { CONDITION_LABELS, formatDuration, formatListingPrice, timeAgo } from '@cirqlu/shared';
+import {
+  CONDITION_LABELS,
+  formatDuration,
+  formatListingPrice,
+  formatMoney,
+  timeAgo,
+} from '@cirqlu/shared';
 
 import { PhotoCarousel } from '@/components/listings/photo-carousel';
 import { ReportSheet } from '@/components/safety/report-sheet';
@@ -31,6 +37,7 @@ import {
   useToggleSaved,
 } from '@/features/listings/queries';
 import { publicImageUrl } from '@/features/media/images';
+import { useCreateOrder, useOrders, useQuote } from '@/features/orders/queries';
 import { confirmAction } from '@/lib/confirm';
 import { friendlyError } from '@/lib/errors';
 import { useAuth } from '@/providers/auth-provider';
@@ -308,17 +315,41 @@ function BuyerActions({ listing }: { listing: ListingDetail }) {
   const saved = useIsSaved(listing.id);
   const toggle = useToggleSaved(listing.id);
   const start = useStartConversation();
-  const [opening, setOpening] = useState<'chat' | 'offer' | null>(null);
+  const createOrder = useCreateOrder();
+  const [opening, setOpening] = useState<'chat' | 'offer' | 'buy' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const isSaved = saved.data ?? false;
   const firstName = listing.seller?.display_name.split(' ')[0] ?? 'seller';
   const service = listing.kind === 'service';
+  // An order of mine for this listing that's still going (it may be what reserved it).
+  const openOrders = useOrders(true);
+  const myOrder = openOrders.data?.find(
+    (order) => order.listing_id === listing.id && !order.is_seller,
+  );
+  // Services are booked by requesting a time; free items are arranged in the chat.
+  const buyable = !service && listing.price_cents > 0 && listing.status === 'active' && !myOrder;
+  const quote = useQuote(listing.id, buyable);
+
+  const orderButton = myOrder ? (
+    <Button
+      title={myOrder.status === 'awaiting_payment' ? 'Continue to checkout' : 'View your order'}
+      icon={<Icon name="bag" size={18} color="onPrimary" />}
+      onPress={() =>
+        myOrder.status === 'awaiting_payment'
+          ? router.push({ pathname: '/checkout/[orderId]', params: { orderId: myOrder.id } })
+          : router.push({ pathname: '/order/[id]', params: { id: myOrder.id } })
+      }
+      testID="my-order-button"
+    />
+  ) : null;
 
   if (listing.status !== 'active') {
     return (
-      <Text variant="caption" color="textSecondary" align="center">
-        {listing.status === 'sold' ? 'This one is gone.' : 'Not available right now.'}
-      </Text>
+      orderButton ?? (
+        <Text variant="caption" color="textSecondary" align="center">
+          {listing.status === 'sold' ? 'This one is gone.' : 'Not available right now.'}
+        </Text>
+      )
     );
   }
 
@@ -339,8 +370,41 @@ function BuyerActions({ listing }: { listing: ListingDetail }) {
     }
   };
 
+  // Buy now holds the item while the buyer pays.
+  const buyNow = async () => {
+    setError(null);
+    setOpening('buy');
+    try {
+      const orderId = await createOrder.mutateAsync(listing.id);
+      router.push({ pathname: '/checkout/[orderId]', params: { orderId } });
+    } catch (e) {
+      setError(friendlyError(e));
+    } finally {
+      setOpening(null);
+    }
+  };
+
+  const offerButton = (
+    <Button
+      title={service ? 'Request a time' : 'Make an offer'}
+      variant="secondary"
+      size={buyable ? 'lg' : 'md'}
+      // Beside Buy now there's only room for the words.
+      icon={
+        buyable ? undefined : (
+          <Icon name={service ? 'calendar' : 'offer'} size={18} color="primary" />
+        )
+      }
+      onPress={() => void openChat(true)}
+      loading={opening === 'offer'}
+      disabled={opening !== null}
+      testID="offer-button"
+    />
+  );
+
   return (
     <>
+      {orderButton}
       {error ? (
         <Text variant="caption" color="danger" align="center" accessibilityLiveRegion="polite">
           {error}
@@ -365,6 +429,7 @@ function BuyerActions({ listing }: { listing: ListingDetail }) {
         <View style={{ flex: 1 }}>
           <Button
             title={`Message ${firstName}`}
+            variant={buyable ? 'secondary' : 'primary'}
             onPress={() => void openChat(false)}
             loading={opening === 'chat'}
             disabled={opening !== null}
@@ -372,16 +437,29 @@ function BuyerActions({ listing }: { listing: ListingDetail }) {
           />
         </View>
       </View>
-      <Button
-        title={service ? 'Request a time' : 'Make an offer'}
-        variant="secondary"
-        size="md"
-        icon={<Icon name={service ? 'calendar' : 'offer'} size={18} color="primary" />}
-        onPress={() => void openChat(true)}
-        loading={opening === 'offer'}
-        disabled={opening !== null}
-        testID="offer-button"
-      />
+      {buyable ? (
+        <>
+          <View style={{ flexDirection: 'row', gap: spacing.md }}>
+            <View style={{ flex: 1 }}>{offerButton}</View>
+            <View style={{ flex: 1 }}>
+              <Button
+                title="Buy now"
+                onPress={() => void buyNow()}
+                loading={opening === 'buy'}
+                disabled={opening !== null}
+                testID="buy-now"
+              />
+            </View>
+          </View>
+          {quote.data ? (
+            <Text variant="small" color="textSecondary" align="center" testID="buy-now-total">
+              {formatMoney(quote.data.total_cents)} total with Buyer Protection
+            </Text>
+          ) : null}
+        </>
+      ) : (
+        offerButton
+      )}
     </>
   );
 }

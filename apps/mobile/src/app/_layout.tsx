@@ -6,9 +6,11 @@ import { StyleSheet } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { ErrorState } from '@/components/ui';
+import { useOrdersLive } from '@/features/orders/queries';
 import { useMyProfile } from '@/features/profile/queries';
 import { friendlyError } from '@/lib/errors';
 import { AuthProvider, useAuth } from '@/providers/auth-provider';
+import { PaymentsProvider } from '@/providers/payments-provider';
 import { QueryProvider } from '@/providers/query-provider';
 import { useTheme } from '@/theme';
 
@@ -19,9 +21,11 @@ export default function RootLayout() {
     <GestureHandlerRootView style={styles.fill}>
       <QueryProvider>
         <AuthProvider>
-          <NavigationTheme>
-            <RootNavigator />
-          </NavigationTheme>
+          <PaymentsProvider>
+            <NavigationTheme>
+              <RootNavigator />
+            </NavigationTheme>
+          </PaymentsProvider>
         </AuthProvider>
       </QueryProvider>
     </GestureHandlerRootView>
@@ -59,6 +63,9 @@ function NavigationTheme({ children }: { children: React.ReactNode }) {
 function RootNavigator() {
   const { session, isLoading, signOut } = useAuth();
   const profile = useMyProfile();
+  // Orders change from both sides (and from Stripe), so they stay live on every screen,
+  // including an order page opened straight from a link.
+  useOrdersLive();
   const ready = !isLoading && (!session || !profile.isPending);
 
   useEffect(() => {
@@ -101,7 +108,13 @@ function RootNavigator() {
         <Stack.Screen name="account/blocked" options={{ ...pushed, title: 'Blocked people' }} />
         <Stack.Screen name="chat/[id]" options={{ ...pushed, title: '' }} />
         <Stack.Screen name="notifications" options={{ ...pushed, title: 'Notifications' }} />
+        <Stack.Screen name="checkout/[orderId]" options={{ ...pushed, title: 'Checkout' }} />
+        <Stack.Screen name="order/[id]" options={{ ...pushed, title: 'Order' }} />
+        <Stack.Screen name="orders" options={{ ...pushed, title: 'Orders' }} />
+        <Stack.Screen name="earnings" options={{ ...pushed, title: 'Earnings' }} />
       </Stack.Protected>
+      {/* Where a bank's 3-D Secure page returns to; it steps straight back. */}
+      <Stack.Screen name="stripe-redirect" options={{ animation: 'none' }} />
     </Stack>
   );
 }

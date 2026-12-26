@@ -41,7 +41,7 @@
         "expo-image-picker",
         {
           "photosPermission": "Cirqlu uses your photos so you can add pictures to your listings, shop and profile.",
-          "cameraPermission": "Cirqlu uses the camera so you can take pictures of what you are selling.",
+          "cameraPermission": "Cirqlu uses the camera to take pictures of what you're selling and to scan a buyer's handoff code at the meetup.",
           "microphonePermission": false
         }
       ],
@@ -49,6 +49,22 @@
         "expo-notifications",
         {
           "color": "#5B32F0"
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Cirqlu uses the camera to take pictures of what you're selling and to scan a buyer's handoff code at the meetup.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false
+        }
+      ],
+      [
+        "@stripe/stripe-react-native",
+        {
+          "merchantIdentifier": "merchant.com.cirqlu.app",
+          "enableGooglePay": true,
+          "disableSPM": true
         }
       ]
     ],

@@ -18,6 +18,8 @@ export function friendlyError(error: unknown): string {
   }
   // Supabase Auth hooks return the message we wrote in SQL (e.g. unsupported school).
   if (e.status === 403 && message) return message;
+  // The payment functions word their errors for students.
+  if (e.name === 'PaymentsError' && message) return message;
 
   switch (e.code) {
     case '22023': // invalid_parameter_value, raised by our RPCs with a readable message

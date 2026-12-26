@@ -73,9 +73,11 @@ export function Button({
       ) : (
         <View style={[styles.content, { gap: spacing.sm }]}>
           {icon}
+          {/* One line: a long label is cut short rather than making the button taller. */}
           <Text
             variant={size === 'lg' ? 'bodyStrong' : 'caption'}
-            style={{ color: foreground[variant] }}
+            numberOfLines={1}
+            style={{ color: foreground[variant], flexShrink: 1 }}
           >
             {title}
           </Text>
@@ -87,5 +89,5 @@ export function Button({
 
 const styles = StyleSheet.create({
   base: { alignItems: 'center', justifyContent: 'center' },
-  content: { flexDirection: 'row', alignItems: 'center' },
+  content: { flexDirection: 'row', alignItems: 'center', flexShrink: 1 },
 });

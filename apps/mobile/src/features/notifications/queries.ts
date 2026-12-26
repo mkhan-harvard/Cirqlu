@@ -23,6 +23,15 @@ const LISTED_KINDS: NotificationKind[] = [
   'offer_declined',
   'offer_withdrawn',
   'offer_expired',
+  'order_paid',
+  'order_cancelled',
+  'order_refunded',
+  'handoff_confirmed',
+  'order_released',
+  'order_disputed',
+  'review_received',
+  'payout_paid',
+  'payout_failed',
 ];
 
 export function useNotifications() {
@@ -58,16 +67,4 @@ export function useMarkNotificationsRead() {
       void queryClient.invalidateQueries({ queryKey: chatKeys.unread(userId) });
     },
   });
-}
-
-/** The conversation a notification is about, if any. */
-export function notificationConversationId(
-  notification: Pick<AppNotification, 'data'>,
-): string | null {
-  const data = notification.data;
-  if (data && typeof data === 'object' && !Array.isArray(data)) {
-    const id = (data as Record<string, unknown>).conversation_id;
-    if (typeof id === 'string') return id;
-  }
-  return null;
 }

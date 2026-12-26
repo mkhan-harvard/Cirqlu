@@ -1,0 +1,61 @@
+import { useStripe } from '@stripe/stripe-react-native';
+import * as Linking from 'expo-linking';
+import { useCallback } from 'react';
+
+import { formatPrice, type OrderStatus } from '@cirqlu/shared';
+
+import { env } from '@/lib/env';
+
+import { PaymentsError, startCheckout } from './api';
+
+/** Why this build can't take payments, or null when it can. */
+export const paymentsUnavailableReason: string | null = env.stripePublishableKey
+  ? null
+  : "This build of Cirqlu can't take payments yet.";
+
+/** 'canceled': the buyer closed the payment sheet. Otherwise the order's status afterwards. */
+export type PayOutcome = 'canceled' | OrderStatus;
+
+/**
+ * Pays for an order with Stripe's PaymentSheet: cards, Apple Pay and Google Pay. The
+ * amount comes from the order on the server.
+ */
+export function usePayOrder() {
+  const { initPaymentSheet, presentPaymentSheet } = useStripe();
+
+  return useCallback(
+    async (orderId: string, email: string | null): Promise<PayOutcome> => {
+      if (paymentsUnavailableReason) throw new PaymentsError(paymentsUnavailableReason, 400);
+      const session = await startCheckout(orderId);
+      if (session.status !== 'awaiting_payment') return session.status;
+
+      const { error: setupError } = await initPaymentSheet({
+        merchantDisplayName: 'Cirqlu',
+        paymentIntentClientSecret: session.client_secret,
+        applePay: { merchantCountryCode: 'US' },
+        googlePay: {
+          merchantCountryCode: 'US',
+          currencyCode: 'USD',
+          testEnv: env.stripePublishableKey.startsWith('pk_test_'),
+        },
+        // Where a bank's 3-D Secure page sends the buyer back to.
+        returnURL: Linking.createURL('stripe-redirect'),
+        ...(email ? { defaultBillingDetails: { email } } : {}),
+        allowsDelayedPaymentMethods: false,
+        primaryButtonLabel: `Pay ${formatPrice(session.amount_cents)}`,
+      });
+      if (setupError)
+        throw new PaymentsError(setupError.localizedMessage ?? setupError.message, 400);
+
+      const { error } = await presentPaymentSheet();
+      if (error) {
+        if (String(error.code) === 'Canceled') return 'canceled';
+        throw new PaymentsError(error.localizedMessage ?? error.message, 402);
+      }
+      // Paid. Asking again records it now instead of waiting for Stripe's webhook.
+      const after = await startCheckout(orderId).catch(() => null);
+      return after?.status ?? 'paid';
+    },
+    [initPaymentSheet, presentPaymentSheet],
+  );
+}

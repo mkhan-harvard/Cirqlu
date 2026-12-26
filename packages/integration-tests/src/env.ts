@@ -9,11 +9,12 @@ function required(name: string): string {
 }
 
 export const apiUrl = () => required('SUPABASE_API_URL');
+export const publishableKey = () => required('SUPABASE_PUBLISHABLE_KEY');
 export const mailpitUrl = () => required('SUPABASE_MAILPIT_URL');
 
 /** A client with the public key, like the mobile app. Sessions stay in memory. */
 export function publicClient() {
-  return createClient<Database>(apiUrl(), required('SUPABASE_PUBLISHABLE_KEY'), {
+  return createClient<Database>(apiUrl(), publishableKey(), {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 }

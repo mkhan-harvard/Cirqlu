@@ -10,6 +10,7 @@ import {
   registerForPush,
   useNotificationTaps,
 } from '@/features/notifications/push';
+import { notificationHref, type NotificationTarget } from '@/features/notifications/targets';
 import { useTheme } from '@/theme';
 
 function tabIcon(outline: IconName, filled: IconName) {
@@ -25,17 +26,17 @@ export default function TabsLayout() {
   const unreadChats = unread.data?.conversations ?? 0;
 
   // While signed in: keep the inbox and badges live, register this phone for pushes if
-  // the person already allowed them (the Inbox asks), and open chats from tapped pushes.
+  // the person already allowed them (the Inbox asks), and open what a tapped push is about.
   useInboxLive();
   useEffect(() => {
     configurePushHandling();
     void registerForPush().catch(() => undefined);
   }, []);
-  const openConversation = useCallback(
-    (id: string) => router.push({ pathname: '/chat/[id]', params: { id } }),
+  const openTarget = useCallback(
+    (target: NotificationTarget) => router.push(notificationHref(target)),
     [router],
   );
-  useNotificationTaps(openConversation);
+  useNotificationTaps(openTarget);
 
   return (
     <Tabs

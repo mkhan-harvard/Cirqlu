@@ -40,6 +40,21 @@ export default function MeScreen() {
 
       <Card>
         <ListRow
+          icon="bag"
+          label="Orders"
+          onPress={() => router.push('/orders')}
+          testID="orders-row"
+        />
+        <ListRow
+          icon="wallet"
+          label="Earnings and payouts"
+          onPress={() => router.push('/earnings')}
+          testID="earnings-row"
+        />
+      </Card>
+
+      <Card>
+        <ListRow
           icon="tag"
           label="Your listings"
           onPress={() => router.push('/account/listings')}

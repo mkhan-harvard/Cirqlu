@@ -3,6 +3,8 @@ import { useState } from 'react';
 import { View } from 'react-native';
 
 import { ListingGrid } from '@/components/listings/listing-grid';
+import { ReviewItem } from '@/components/orders/review-item';
+import { RatingLine } from '@/components/orders/star-rating';
 import { ReportSheet } from '@/components/safety/report-sheet';
 import {
   ActionMenu,
@@ -19,6 +21,7 @@ import {
 } from '@/components/ui';
 import { useLiveListings } from '@/features/listings/queries';
 import { publicImageUrl } from '@/features/media/images';
+import { useReviews } from '@/features/orders/queries';
 import { useProfile } from '@/features/profile/queries';
 import { useHaveBlocked, useSetBlocked, type ReportTarget } from '@/features/safety/queries';
 import { useShopByOwner } from '@/features/shops/queries';
@@ -37,6 +40,7 @@ export default function UserScreen() {
   const { session } = useAuth();
   const profile = useProfile(id);
   const shop = useShopByOwner(id);
+  const reviews = useReviews(id);
   const listings = useLiveListings(id ? { sellerId: id } : null);
   const { refreshing, onRefresh } = usePullToRefresh(listings.refetch);
   const haveBlocked = useHaveBlocked(id);
@@ -95,6 +99,14 @@ export default function UserScreen() {
         <View style={{ flex: 1, gap: spacing.xs }}>
           <Text variant="heading">{person.display_name}</Text>
           {facts.length > 0 ? <Text color="textSecondary">{facts.join(' · ')}</Text> : null}
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
+            <RatingLine average={Number(person.rating_avg)} count={person.rating_count} />
+            {person.sales_count > 0 ? (
+              <Text variant="caption" color="textSecondary">
+                {person.sales_count === 1 ? '1 sale' : `${person.sales_count} sales`}
+              </Text>
+            ) : null}
+          </View>
           <Badge label="Verified student" tone="success" icon="check" />
         </View>
       </View>
@@ -113,6 +125,14 @@ export default function UserScreen() {
       <Text variant="small" color="textMuted">
         On Cirqlu since {memberSince.format(new Date(person.created_at))}
       </Text>
+      {reviews.data && reviews.data.length > 0 ? (
+        <View style={{ gap: spacing.md }} testID="profile-reviews">
+          <Text variant="heading">Reviews</Text>
+          {reviews.data.map((review) => (
+            <ReviewItem key={review.id} review={review} />
+          ))}
+        </View>
+      ) : null}
       {isMe ? (
         <Button
           title="Edit profile"

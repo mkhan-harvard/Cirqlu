@@ -9,8 +9,8 @@ import { Text } from './text';
 
 /**
  * A page sheet that slides up over the screen, with a title, a close button, scrolling
- * content and an optional footer (usually the main button). Its content is mounted only
- * while open, so each opening starts fresh.
+ * content and an optional footer (usually the main button). The modal unmounts its content
+ * once it has slid away, so each opening starts fresh.
  */
 export function Sheet({
   visible,
@@ -35,62 +35,60 @@ export function Sheet({
       presentationStyle="pageSheet"
       onRequestClose={onClose}
     >
-      {visible ? (
-        <SafeAreaView
-          edges={Platform.OS === 'ios' ? ['bottom'] : ['top', 'bottom']}
-          style={{ flex: 1, backgroundColor: colors.background }}
-          testID={testID}
+      <SafeAreaView
+        edges={Platform.OS === 'ios' ? ['bottom'] : ['top', 'bottom']}
+        style={{ flex: 1, backgroundColor: colors.background }}
+        testID={testID}
+      >
+        <KeyboardAvoidingView
+          style={{ flex: 1 }}
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         >
-          <KeyboardAvoidingView
-            style={{ flex: 1 }}
-            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              paddingHorizontal: spacing.xl,
+              paddingVertical: spacing.md,
+              borderBottomWidth: 1,
+              borderBottomColor: colors.border,
+            }}
           >
+            <Text variant="heading" style={{ flex: 1 }} accessibilityRole="header">
+              {title}
+            </Text>
+            <IconButton icon="close" label="Close" onPress={onClose} />
+          </View>
+          <ScrollView
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={{
+              padding: spacing.xl,
+              gap: spacing.xl,
+              width: '100%',
+              maxWidth: maxContentWidth,
+              alignSelf: 'center',
+            }}
+          >
+            {children}
+          </ScrollView>
+          {footer ? (
             <View
               style={{
-                flexDirection: 'row',
-                alignItems: 'center',
                 paddingHorizontal: spacing.xl,
                 paddingVertical: spacing.md,
-                borderBottomWidth: 1,
-                borderBottomColor: colors.border,
-              }}
-            >
-              <Text variant="heading" style={{ flex: 1 }} accessibilityRole="header">
-                {title}
-              </Text>
-              <IconButton icon="close" label="Close" onPress={onClose} />
-            </View>
-            <ScrollView
-              keyboardShouldPersistTaps="handled"
-              contentContainerStyle={{
-                padding: spacing.xl,
-                gap: spacing.xl,
+                borderTopWidth: 1,
+                borderTopColor: colors.border,
                 width: '100%',
                 maxWidth: maxContentWidth,
                 alignSelf: 'center',
+                gap: spacing.sm,
               }}
             >
-              {children}
-            </ScrollView>
-            {footer ? (
-              <View
-                style={{
-                  paddingHorizontal: spacing.xl,
-                  paddingVertical: spacing.md,
-                  borderTopWidth: 1,
-                  borderTopColor: colors.border,
-                  width: '100%',
-                  maxWidth: maxContentWidth,
-                  alignSelf: 'center',
-                  gap: spacing.sm,
-                }}
-              >
-                {footer}
-              </View>
-            ) : null}
-          </KeyboardAvoidingView>
-        </SafeAreaView>
-      ) : null}
+              {footer}
+            </View>
+          ) : null}
+        </KeyboardAvoidingView>
+      </SafeAreaView>
     </Modal>
   );
 }

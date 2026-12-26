@@ -10,6 +10,7 @@ import { ListingStrip } from '@/components/chat/listing-strip';
 import { MessageBubble, SystemNotice } from '@/components/chat/message-bubble';
 import { OfferCard, type OfferListing } from '@/components/chat/offer-card';
 import { OfferSheet, type OfferSheetMode } from '@/components/chat/offer-sheet';
+import { OrderBanner } from '@/components/orders/order-banner';
 import { ReportSheet } from '@/components/safety/report-sheet';
 import {
   ActionMenu,
@@ -39,6 +40,7 @@ import {
   useSendText,
 } from '@/features/chat/queries';
 import { pickPhotos } from '@/features/media/pick';
+import { useConversationOrder } from '@/features/orders/queries';
 import { useHaveBlocked, useSetBlocked, type ReportTarget } from '@/features/safety/queries';
 import { confirmAction } from '@/lib/confirm';
 import { friendlyError } from '@/lib/errors';
@@ -93,6 +95,7 @@ function Chat({
   const { mutate: markRead } = useMarkRead(conversation.id);
   const setBlocked = useSetBlocked();
   const haveBlocked = useHaveBlocked(conversation.other_user_id);
+  const order = useConversationOrder(conversation.id).data;
 
   const [menuOpen, setMenuOpen] = useState(false);
   const [reportTarget, setReportTarget] = useState<ReportTarget | null>(null);
@@ -346,6 +349,15 @@ function Chat({
           router.push({ pathname: '/listing/[id]', params: { id: conversation.listing_id } })
         }
       />
+      {order ? (
+        <OrderBanner
+          order={order}
+          onOpen={() => router.push({ pathname: '/order/[id]', params: { id: order.id } })}
+          onPay={() =>
+            router.push({ pathname: '/checkout/[orderId]', params: { orderId: order.id } })
+          }
+        />
+      ) : null}
       {newestFlagged && newestFlagged !== dismissedFlag ? (
         <View
           style={{ paddingHorizontal: spacing.lg, paddingTop: spacing.md }}

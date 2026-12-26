@@ -483,6 +483,22 @@
     "notify": {
       "verify_jwt": false,
       "import_map": "./functions/notify/deno.json"
+    },
+    // Checks the student's access token itself, because Stripe's onboarding form returns
+    // to one of its pages (GET /payments/payouts/return) without a token.
+    "payments": {
+      "verify_jwt": false,
+      "import_map": "./functions/payments/deno.json"
+    },
+    // Called by Stripe, which signs each request instead of sending a JWT.
+    "stripe-webhook": {
+      "verify_jwt": false,
+      "import_map": "./functions/stripe-webhook/deno.json"
+    },
+    // Called by the database (private.run_order_jobs) with a shared secret.
+    "jobs": {
+      "verify_jwt": false,
+      "import_map": "./functions/jobs/deno.json"
     }
   },
 

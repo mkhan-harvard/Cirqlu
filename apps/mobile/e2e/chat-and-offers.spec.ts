@@ -1,18 +1,8 @@
 import { writeFile } from 'node:fs/promises';
 
-import { expect, type Browser, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 
-import { byTestId, makePng, openTab, runId, signUp, test } from './helpers';
-
-/** A signed-up student in their own browser, on the campus's time zone. */
-async function student(browser: Browser, email: string, name: string) {
-  const context = await browser.newContext({ timezoneId: 'America/New_York' });
-  const page = await context.newPage();
-  // Accept the "Accept this offer?" style confirmations.
-  page.on('dialog', (dialog) => void dialog.accept());
-  await signUp(page, email, name);
-  return page;
-}
+import { byTestId, makePng, openTab, runId, student, test } from './helpers';
 
 test('two classmates haggle over an item in real time, and nobody else can open the chat', async ({
   browser,

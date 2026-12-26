@@ -168,11 +168,23 @@ Each phase ends with its tests passing, a commit and a push.
   - Offers expire through a pg_cron job every 5 minutes. The app shows a lapsed offer as expired right away.
 - _Done when:_ two users on the same campus negotiate to an accepted offer in realtime with push notifications, and anyone outside the thread is denied. Met, with one limit: the end-to-end test has two browsers negotiate live from offer to counteroffer to acceptance, with the notifications showing in the app, and a classmate outside the chat is refused. The push pipeline is tested from the database through the `notify` code up to the call to Expo, with a fake Expo service, because Expo's push service can't be reached from this build environment. Delivery to a real phone needs the setup in the README.
 
-**Phase 3: Payments and Buyer Protection**
+**Phase 3: Payments and Buyer Protection (done)**
 
-- Migration 0004 with the state-machine SQL functions. Edge Functions `payments`, `stripe-webhook` and `jobs` (pg_cron runs `jobs` every 5 min).
-- App: checkout (PaymentSheet with Apple Pay and Google Pay), order screen (timeline, buyer's code and QR, seller's code entry and QR scan), meetup spot picker, payout setup through Connect Express onboarding, earnings and cash out, cancel, dispute, reviews.
-- _Done when:_ the full loop works in Stripe test mode: pay → handoff → release → transfer → cash out. Cancellations and no-show cases refund automatically, and replaying a webhook changes nothing.
+- Migration 0004 (`20261226020000_orders_payments.sql`): orders, `order_secrets` (handoff codes, readable only by the buyer), `order_events` (the timeline), `ledger_entries`, `cashouts`, `disputes`, `reviews`, `stripe_events` and the owner-only `seller_accounts`. SQL functions make every change of state: `quote_checkout`, `create_order` for Buy now and `respond_to_offer` for an accepted offer, `set_meetup_spot`, `cancel_order`, `confirm_handoff`, `confirm_received`, `open_dispute` and `submit_review`, plus service-role functions for the steps that follow Stripe (payment, refund, transfer, chargeback, cash out) and `advance_orders` for deadlines, which pg_cron runs every 5 minutes. Each step writes a notification and a Realtime update.
+- Edge Functions (Hono and the Stripe SDK): `payments` (checkout, cancel, "All good", payout setup through Connect Express onboarding, the Express dashboard and cash out), `stripe-webhook` (payments, chargebacks, connected accounts and payouts) and `jobs` (cancelling unpaid payments, refunds, transfers to sellers, and cash outs Stripe hasn't answered).
+- App: Buy now showing the total with Buyer Protection; checkout with the hold's countdown, the price breakdown, a meetup spot and PaymentSheet (cards, Apple Pay, Google Pay); the order screen with guidance for each step, the buyer's code and QR code, the seller's code entry and QR scanner, "All good", report a problem, cancel, the timeline and reviews; the Orders list; Earnings with payout setup, balances, cash out and its history; the order banner in chat; ratings, sales and reviews on profiles; order and payout notifications whose taps open the order or Earnings.
+- Tests: pgTAP for the order state machine, amounts, deadlines and who can read or do what (135 assertions; 401 in all); Vitest for the three functions and the Stripe adapter (50 tests), whose Stripe calls also run against stripe-mock; 6 integration tests that run the money flow against the local database with a fake Stripe, including replayed webhooks, a payment that lands as its hold ends, a card dispute and two buyers racing for the last item; Jest for the order components, guidance and the payment hook (27 tests); two Playwright tests: Buy now through payment, a wrong code and then the right one, "All good", a review, payout setup, cash out and the payout arriving; and a cancel after paying, with its full refund.
+- Changes from the original plan:
+  - This build environment can't reach Stripe, so the flow runs against an in-memory fake Stripe (`supabase/functions/_shared/fake-stripe.ts`) that keeps balances, signs webhooks like Stripe, and can fail a call or settle a payout on demand. stripe-mock checks that each real SDK call matches Stripe's API spec.
+  - A dev server (`supabase/functions/dev-server.ts`) runs the three functions on Node with that fake, for local work and for the end-to-end tests.
+  - The web build can't show PaymentSheet. It sets up the payment and says payments work in the phone app; the end-to-end tests then pay through the fake.
+  - Stripe sends events to two endpoints, one for Cirqlu's account and one for connected accounts, each with its own signing secret. Both point to `stripe-webhook`.
+  - After five wrong codes the order locks and the lock goes in its timeline. Admins see it in Phase 4's console; there is no separate alert yet.
+  - A dispute holds the money. Resolving it (refund, partial refund or release) comes with the admin console in Phase 4, as planned.
+  - Sellers are asked to set up payouts when one of their orders is paid, not at their first offer.
+  - Without the jobs function's URL in Vault (local development), the cron job still moves orders past their deadlines in SQL; the Stripe follow-up waits until the function runs.
+  - On Android and web, filled icons (rating stars, the saved heart, the selected tab) use Material Symbols' filled font. expo-symbols ships only the outlined one, where those draw as outlines.
+- _Done when:_ the full loop works in Stripe test mode: pay → handoff → release → transfer → cash out. Cancellations and no-show cases refund automatically, and replaying a webhook changes nothing. Met with the fake Stripe, not yet with Stripe's test mode: the integration and end-to-end tests run pay → handoff → release → transfer → cash out → payout against the real database and functions; cancellations, missed handoffs and expired holds refund or cancel on their own; and a replayed webhook is answered as a duplicate and changes nothing. Running it against Stripe's test mode needs a Stripe account's test keys, on your machine (steps in the README).
 
 **Phase 4: Trust and safety, admin console**
 
@@ -203,14 +215,14 @@ Each phase ends with its tests passing, a commit and a push.
 
   A separate race test with two database connections proves only one buyer gets the last item.
 
-- **Edge Functions:** Vitest on the Hono handlers. Stripe is stubbed (stripe-mock in Docker when available), and webhook payloads are signed with a test secret. The tests check database and ledger state after each step and confirm that replaying a request is harmless.
-- **Mobile:** `tsc --noEmit`, ESLint, and Jest with React Native Testing Library for hooks and components. Playwright drives the Expo **web** build against local Supabase: sign-up through the local mail catcher, then create a listing, chat, make an offer and open the order screen. It takes screenshots for visual review.
+- **Edge Functions:** Vitest on the Hono handlers with a fake Stripe that signs webhook payloads with a test secret, plus the Stripe adapter against stripe-mock (in Docker locally, a service in CI). Integration tests run the same handlers against local Supabase and check database and ledger state after each step, and that replaying a webhook is harmless.
+- **Mobile:** `tsc --noEmit`, ESLint, and Jest with React Native Testing Library for hooks and components. Playwright drives the Expo **web** build against local Supabase and the payment functions' dev server: sign-up through the local mail catcher, then create a listing, chat, make an offer, buy, hand off, review and cash out. It takes screenshots for visual review.
 - **On your machine:**
   - EAS development build on your phone.
   - Stripe test mode with `stripe listen --forward-to <local webhook URL>`.
   - Test cards for success, 3DS, decline and dispute.
   - Connect Express test onboarding.
-- **CI:** GitHub Actions runs format, lint, typecheck and unit tests, then starts local Supabase and runs the database type-drift check, SQL lint, pgTAP, integration tests and the Playwright tests on every push.
+- **CI:** GitHub Actions runs format, lint, typecheck and unit tests (with stripe-mock), then starts local Supabase and runs the database type-drift check, SQL lint, pgTAP, integration tests and the Playwright tests on every push.
 
 ## Accounts you'll need, and when
 

@@ -17,6 +17,12 @@ jobs:
     name: Format, lint, typecheck, unit tests
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    services:
+      # Stripe's API simulator, for the tests that check the Stripe SDK calls.
+      stripe-mock:
+        image: stripe/stripe-mock:v0.208.0
+        ports:
+          - 12111:12111
     steps:
       - uses: actions/checkout@v5
       - uses: pnpm/action-setup@v4
@@ -29,6 +35,8 @@ jobs:
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test
+        env:
+          STRIPE_MOCK_REQUIRED: '1'
 
   database:
     name: Database, integration and browser tests
@@ -52,10 +60,12 @@ jobs:
         run: pnpm db:lint
       - name: pgTAP tests (RLS, hooks, RPCs)
         run: pnpm db:test
-      - name: Integration tests (sign-up gate, JWT claims, storage, Realtime chat, push delivery)
+      - name: Integration tests (sign-up gate, JWT claims, storage, Realtime chat, push, payments)
         run: pnpm --filter @cirqlu/integration-tests test:integration
       - name: Install the browser for end-to-end tests
         run: pnpm --filter @cirqlu/mobile exec playwright install --with-deps chromium
+      # Playwright starts the Expo web build and the payment functions' dev server, which
+      # stands in a fake Stripe for the real one.
       - name: End-to-end tests (Expo web build against local Supabase)
         run: |
           # The example holds the Supabase CLI's fixed local URL and key, nothing secret.
