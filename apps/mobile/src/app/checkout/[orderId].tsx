@@ -5,6 +5,7 @@ import { View } from 'react-native';
 
 import { ITEM_HANDOFF_DAYS, formatMeetupTime, formatMoney, timeLeft } from '@cirqlu/shared';
 
+import { PolicyLink } from '@/components/app/policy-link';
 import { MeetupSheet } from '@/components/orders/meetup-sheet';
 import { OrderSummary } from '@/components/orders/order-summary';
 import { PriceBreakdown } from '@/components/orders/price-breakdown';
@@ -202,6 +203,13 @@ function Checkout({ order }: { order: Order }) {
         <Bullet
           text={`Something wrong after the handoff? Report it within ${order.protection_hours} hours and the payment stays on hold.`}
         />
+        <Text variant="caption" color="textSecondary">
+          The details are in the{' '}
+          <PolicyLink slug="buyer-protection" variant="caption">
+            Buyer Protection policy
+          </PolicyLink>
+          .
+        </Text>
       </Card>
       <MeetupSheet
         visible={pickingSpot}

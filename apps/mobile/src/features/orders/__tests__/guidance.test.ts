@@ -143,5 +143,19 @@ describe('orderGuidance', () => {
     expect(orderGuidance(testOrder({ ...refunded, is_seller: true })).body).toBe(
       'Cirqlu refunded Sam in full. Contact Cirqlu support if you have questions.',
     );
+
+    // The buyer's bank refunded them after a card dispute.
+    const reversed = {
+      status: 'refunded' as const,
+      cancel_reason: 'chargeback_lost',
+      refund_cents: 2724,
+      refund_issued_at: '2026-12-02T00:00:00.000Z',
+    };
+    expect(orderGuidance(testOrder(reversed)).body).toBe(
+      'Your bank returned $27.24 after you disputed the card payment.',
+    );
+    expect(orderGuidance(testOrder({ ...reversed, is_seller: true })).body).toBe(
+      "Sam's bank reversed the card payment, so this order won't be paid out. Contact Cirqlu support if you have questions.",
+    );
   });
 });

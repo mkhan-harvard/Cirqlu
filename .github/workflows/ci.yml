@@ -42,6 +42,10 @@ jobs:
           # The example holds the Supabase CLI's fixed local URL and key, nothing secret.
           cp apps/admin/.env.example apps/admin/.env.local
           pnpm --filter @cirqlu/admin build
+      # A preview build, with placeholders for the company's details. The end-to-end tests
+      # below make a release build with sample settings.
+      - name: Build the website (a static site)
+        run: pnpm --filter @cirqlu/site build
 
   database:
     name: Database, integration and browser tests
@@ -65,7 +69,7 @@ jobs:
         run: pnpm db:lint
       - name: pgTAP tests (RLS, hooks, RPCs)
         run: pnpm db:test
-      - name: Integration tests (sign-up gate, JWT claims, storage, Realtime chat, push, payments)
+      - name: Integration tests (sign-up gate, JWT claims, storage, Realtime chat, push, payments, review accounts)
         run: pnpm --filter @cirqlu/integration-tests test:integration
       - name: Install the browser for end-to-end tests
         run: pnpm --filter @cirqlu/mobile exec playwright install --with-deps chromium
@@ -80,6 +84,10 @@ jobs:
       # the reports, flags, accounts, disputes and fees in the console.
       - name: End-to-end tests (admin console against local Supabase)
         run: pnpm --filter @cirqlu/admin e2e
+      # Builds the website with sample release settings, serves the files as a static host
+      # would, and checks the policy pages, the support page and app-ads.txt.
+      - name: End-to-end tests (website)
+        run: pnpm --filter @cirqlu/site e2e
       - name: Keep screenshots of failed end-to-end tests
         if: failure()
         uses: actions/upload-artifact@v4
@@ -90,5 +98,7 @@ jobs:
             apps/mobile/playwright-report
             apps/admin/test-results
             apps/admin/playwright-report
+            apps/site/test-results
+            apps/site/playwright-report
           if-no-files-found: ignore
           retention-days: 7

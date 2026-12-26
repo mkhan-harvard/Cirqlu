@@ -4,6 +4,7 @@ import { View } from 'react-native';
 
 import { listingFormToRow } from '@cirqlu/shared';
 
+import { PolicyLink } from '@/components/app/policy-link';
 import { emptyListingForm, ListingForm } from '@/components/listings/listing-form';
 import { AccountNotice } from '@/components/safety/account-notice';
 import { ErrorState, LoadingState, Screen, Text } from '@/components/ui';
@@ -50,7 +51,13 @@ export default function SellScreen() {
       intro={
         <View style={{ gap: spacing.xs, paddingTop: spacing.sm }}>
           <Text variant="title">Sell something</Text>
-          <Text color="textSecondary">Only students on your campus can see your listings.</Text>
+          <Text color="textSecondary">
+            Only students on your campus can see your listings. Check what{' '}
+            <PolicyLink slug="prohibited" variant="body">
+              can't be sold
+            </PolicyLink>{' '}
+            on Cirqlu.
+          </Text>
         </View>
       }
       onSubmit={async ({ values, photos, publish }) => {

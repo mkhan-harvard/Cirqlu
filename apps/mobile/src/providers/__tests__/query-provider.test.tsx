@@ -1,6 +1,6 @@
-import { describe, expect, it, jest } from '@jest/globals';
-import { useMutation, useQuery } from '@tanstack/react-query';
-import { render, screen, waitFor } from '@testing-library/react-native';
+import { afterEach, describe, expect, it, jest } from '@jest/globals';
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { cleanup, render, screen, waitFor } from '@testing-library/react-native';
 import { useEffect } from 'react';
 import { Text } from 'react-native';
 
@@ -9,6 +9,24 @@ import { reportError } from '@/lib/monitoring';
 import { QueryProvider } from '../query-provider';
 
 // '@/lib/monitoring' is a mock (jest.setup.ts): reportError decides what reaches Sentry.
+
+/** The provider's own client, kept so each test can empty it afterwards. */
+const kept: { client?: QueryClient } = {};
+function KeepClient() {
+  const client = useQueryClient();
+  useEffect(() => {
+    kept.client = client;
+  }, [client]);
+  return null;
+}
+
+afterEach(async () => {
+  // Unmounting starts a 5-minute timer for each unused query and change, which would keep
+  // Jest running. Unmount first, then clear(), which stops those timers.
+  await cleanup();
+  kept.client?.clear();
+  kept.client = undefined;
+});
 
 function FailingQuery({ error }: { error: unknown }) {
   const query = useQuery({
@@ -30,6 +48,7 @@ describe('QueryProvider', () => {
     const error = new Error('boom');
     await render(
       <QueryProvider>
+        <KeepClient />
         <FailingQuery error={error} />
       </QueryProvider>,
     );
@@ -41,6 +60,7 @@ describe('QueryProvider', () => {
     const error = new Error('boom');
     await render(
       <QueryProvider>
+        <KeepClient />
         <FailingChange error={error} />
       </QueryProvider>,
     );

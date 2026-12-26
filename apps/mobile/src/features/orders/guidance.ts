@@ -194,6 +194,11 @@ function refundedBody(order: GuidanceOrder, other: string): string {
         ? `Cirqlu refunded ${other} in full. Contact Cirqlu support if you have questions.`
         : `Cirqlu refunded ${amount} to your card.`;
       break;
+    case 'chargeback_lost':
+      // The buyer's bank, not Cirqlu, gave the money back, so there's no refund to wait for.
+      return order.is_seller
+        ? `${other}'s bank reversed the card payment, so this order won't be paid out. Contact Cirqlu support if you have questions.`
+        : `Your bank returned ${amount} after you disputed the card payment.`;
     default:
       why = `${amount} was refunded.`;
   }

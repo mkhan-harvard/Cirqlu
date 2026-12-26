@@ -25,7 +25,7 @@ Docs: https://docs.expo.dev/eas/index.md
 
 ## Rules
 
-- If `ios/` and `android/` directories do not exist, they are generated (Continuous Native Generation). Never create or edit them by hand — configure native behavior in `app.json` and config plugins.
+- If `ios/` and `android/` directories do not exist, they are generated (Continuous Native Generation). Never create or edit them by hand — configure native behavior in `app.config.ts` (this project's app config) and config plugins.
 - Expo Go only includes its bundled native modules. After adding a library, run `npx @expo/agent-cli status` to learn whether the app is compatible with Expo Go or needs a development build.
 - Install packages with `npx @expo/agent-cli install <package>`, never with npm, yarn, pnpm, or bun add. It resolves SDK-compatible versions.
 - Before you declare a task done, run `npx @expo/agent-cli typecheck` and `npx @expo/agent-cli lint`.
@@ -66,7 +66,12 @@ For work on Expo apps or Expo Services, start with the `expo-overview` skill. If
 
 ## Package skills
 
-No package skills are available.
+Before using or modifying a package listed below, read its relevant skill for package-specific guidance.
+
+| Package | Skill   | Read                                                                                                   |
+| ------- | ------- | ------------------------------------------------------------------------------------------------------ |
+| dotenv  | dotenv  | [../../node_modules/dotenv/skills/dotenv/SKILL.md](../../node_modules/dotenv/skills/dotenv/SKILL.md)   |
+| dotenv  | dotenvx | [../../node_modules/dotenv/skills/dotenvx/SKILL.md](../../node_modules/dotenv/skills/dotenvx/SKILL.md) |
 
 Run `npx @expo/agent-cli skills:sync` after changing dependencies to refresh this index. Run `npx @expo/agent-cli skills:list` to see available package skills.
 

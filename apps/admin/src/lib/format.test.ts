@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { bpsToPercent, excerpt, formatDay, formatPercent, percentToBps } from './format';
+import { bpsToPercent, excerpt, formatDay, formatPercent, percentToBps, timeAgo } from './format';
 
 describe('formatDay', () => {
   it('shows a calendar day without shifting it by time zone', () => {
@@ -43,5 +43,22 @@ describe('excerpt', () => {
 
   it('cuts long text at a word', () => {
     expect(excerpt('word '.repeat(50), 20)).toBe('word word word word…');
+  });
+});
+
+describe('timeAgo', () => {
+  const now = Date.parse('2026-12-26T12:00:00Z');
+
+  it('says how long ago, in the largest unit that fits', () => {
+    expect(timeAgo('2026-12-26T11:59:30Z', now)).toBe('less than a minute ago');
+    expect(timeAgo('2026-12-26T11:59:00Z', now)).toBe('1 minute ago');
+    expect(timeAgo('2026-12-26T11:15:10Z', now)).toBe('44 minutes ago');
+    expect(timeAgo('2026-12-26T11:00:00Z', now)).toBe('1 hour ago');
+    expect(timeAgo('2026-12-24T12:00:01Z', now)).toBe('47 hours ago');
+    expect(timeAgo('2026-12-23T12:00:00Z', now)).toBe('3 days ago');
+  });
+
+  it('treats a clock slightly ahead of the browser as just now', () => {
+    expect(timeAgo('2026-12-26T12:00:05Z', now)).toBe('less than a minute ago');
   });
 });

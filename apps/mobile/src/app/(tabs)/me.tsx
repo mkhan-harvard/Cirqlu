@@ -141,6 +141,12 @@ export default function MeScreen() {
           testID="support-row"
         />
         <ListRow
+          icon="document"
+          label="Policies and legal"
+          onPress={() => router.push('/account/legal')}
+          testID="legal-row"
+        />
+        <ListRow
           icon="trash"
           label="Delete account"
           destructive

@@ -1724,6 +1724,7 @@ export type Database = {
           created_at: string;
           email: string;
           note: string | null;
+          password_sign_in: boolean;
           role: Database['public']['Enums']['app_role'];
         };
         ComputedFields: never;
@@ -1732,6 +1733,7 @@ export type Database = {
           created_at?: string;
           email: string;
           note?: string | null;
+          password_sign_in?: boolean;
           role?: Database['public']['Enums']['app_role'];
         };
         Update: {
@@ -1739,6 +1741,7 @@ export type Database = {
           created_at?: string;
           email?: string;
           note?: string | null;
+          password_sign_in?: boolean;
           role?: Database['public']['Enums']['app_role'];
         };
         Relationships: [
@@ -1807,6 +1810,10 @@ export type Database = {
           bucket_id: string;
           name: string;
         }[];
+      };
+      admin_close_chargeback: {
+        Args: { p_note?: string; p_order_id: string; p_outcome: string };
+        Returns: Database['public']['Enums']['order_status'];
       };
       admin_refund_order: {
         Args: { p_note?: string; p_order_id: string };
@@ -2212,6 +2219,7 @@ export type Database = {
         };
         Returns: string;
       };
+      run_health_checks: { Args: Record<PropertyKey, never>; Returns: number };
       search_listings: {
         Args: {
           p_category_id?: string;
@@ -2263,6 +2271,7 @@ export type Database = {
         };
       };
       set_meetup_spot: { Args: { p_order_id: string; p_spot_id: string }; Returns: undefined };
+      staff_alerts: { Args: Record<PropertyKey, never>; Returns: Json };
       staff_close_report: {
         Args: {
           p_note?: string;

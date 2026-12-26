@@ -7,6 +7,9 @@
 /** Days a promotion runs (private.promotion_length in the database). */
 export const PROMOTION_DAYS = 7;
 
+/** The promotion fee when a campus has no fee schedule (private.fee_terms in the database). */
+export const DEFAULT_PROMO_FEE_BPS = 800;
+
 /** Where promoted listings go: the 2nd card, then every 6th after it (2, 8, 14, ...). */
 export const PROMOTED_FIRST_POSITION = 1;
 export const PROMOTED_EVERY = 6;

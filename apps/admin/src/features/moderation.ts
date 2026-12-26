@@ -223,6 +223,7 @@ export const ACTION_LABELS: Record<string, string> = {
   unlock_handoff: 'Took an order off hold',
   resolve_dispute: 'Decided a dispute',
   refund_order: 'Refunded an order',
+  close_chargeback: "Recorded the bank's decision on a card dispute",
   update_fees: 'Changed fees',
   update_campus: 'Changed a campus',
 };

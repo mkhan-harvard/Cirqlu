@@ -8,6 +8,8 @@ const functionsUrl = process.env.EXPO_PUBLIC_FUNCTIONS_URL;
 const stripePublishableKey = process.env.EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY;
 // Where students reach Cirqlu (app stores require a published contact). Set it before launch.
 const supportEmail = process.env.EXPO_PUBLIC_SUPPORT_EMAIL;
+// The Cirqlu website (apps/site), where the Terms, Privacy Policy and other policies live.
+const websiteUrl = process.env.EXPO_PUBLIC_WEBSITE_URL;
 // AdMob ad units for release builds. Development builds, and builds without these, use
 // Google's test ads.
 const admobFeedUnitIos = process.env.EXPO_PUBLIC_ADMOB_FEED_UNIT_IOS;
@@ -36,6 +38,7 @@ export const env = {
   functionsUrl: (functionsUrl || `${supabaseUrl}/functions/v1`).replace(/\/+$/, ''),
   stripePublishableKey: stripePublishableKey ?? '',
   supportEmail: supportEmail || 'support@cirqlu.app',
+  websiteUrl: (websiteUrl || 'https://cirqlu.app').replace(/\/+$/, ''),
   admobUnits: {
     feed: { ios: admobFeedUnitIos ?? '', android: admobFeedUnitAndroid ?? '' },
     banner: { ios: admobBannerUnitIos ?? '', android: admobBannerUnitAndroid ?? '' },

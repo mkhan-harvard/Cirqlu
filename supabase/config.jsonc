@@ -258,7 +258,12 @@
       // addresses. If disabled, only the new email is required to confirm.
       "double_confirm_changes": true,
       // If enabled, users need to confirm their email address before signing in.
-      "enable_confirmations": false,
+      // Keep this on, here and in production. With it off, Auth signs a new address up with a
+      // throwaway password before sending the code, and issues a token for that. The access
+      // token hook refuses password sessions (migration sign_in_guard), so new students would
+      // never get their code. With it on, the first code is sent as the confirmation email
+      // (same template), and a password sign-up only sends the address's owner a code.
+      "enable_confirmations": true,
       // If enabled, users will need to reauthenticate or have logged in recently to change their password.
       "secure_password_change": false,
       // If enabled, users will need to provide their current password to change their password, unless

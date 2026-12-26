@@ -6,18 +6,20 @@ until the buyer has the item or the service is done. Cirqlu earns from a buyer p
 fee, promoted listings and ads.
 
 The build plan, with the reasoning behind each decision, is in [docs/plan.md](docs/plan.md).
+Going live (the production project, Stripe, store builds, App Review, the pilot campus) is in
+[docs/launch](docs/launch/production.md).
 
 ## Status
 
-| Phase | Scope                                                                  | State       |
-| ----- | ---------------------------------------------------------------------- | ----------- |
-| 0     | Monorepo, CI, campus sign-up gate, email-code sign-in, onboarding      | Done        |
-| 1     | Shops, listings with photos, feed, search, favorites                   | Done        |
-| 2     | Chat, offers, service time requests, notifications, reports, blocking  | Done        |
-| 3     | Payments and Buyer Protection (Stripe Connect), handoff codes, payouts | Done        |
-| 4     | Moderation, rate limits, account deletion, admin console               | Done        |
-| 5     | Promoted listings, AdMob, crash reports, analytics                     | Done        |
-| 6     | Store builds, policies, production setup                               | Not started |
+| Phase | Scope                                                                  | State |
+| ----- | ---------------------------------------------------------------------- | ----- |
+| 0     | Monorepo, CI, campus sign-up gate, email-code sign-in, onboarding      | Done  |
+| 1     | Shops, listings with photos, feed, search, favorites                   | Done  |
+| 2     | Chat, offers, service time requests, notifications, reports, blocking  | Done  |
+| 3     | Payments and Buyer Protection (Stripe Connect), handoff codes, payouts | Done  |
+| 4     | Moderation, rate limits, account deletion, admin console               | Done  |
+| 5     | Promoted listings, AdMob, crash reports, analytics                     | Done  |
+| 6     | Store builds, policies, production setup                               | Done  |
 
 ## Repository layout
 
@@ -44,12 +46,18 @@ apps/mobile/                 Expo app (iOS, Android; web is used for automated t
   src/providers/             Auth, data cache, Stripe
   src/theme/                 Colors, spacing, type scale
   e2e/                       Playwright tests that drive the web build against local Supabase
+  app.config.ts              App config for the three variants (development, preview, production)
+  eas.json                   EAS Build and Submit profiles
+  scripts/render-icons.mjs   Draws the app icons and store images
 apps/admin/                  Staff console (Next.js, exported as a static site)
   src/app/(console)/         Dashboard, reports, flagged listings, orders and disputes, accounts,
                              activity, campuses and fees
   src/features/              Supabase reads and staff actions per area
   src/components/            Console shell, UI kit, records, chat log, orders-per-day chart
   e2e/                       Playwright tests: staff sign in and work the queues in a browser
+apps/site/                   Public website (Next.js, static): policies, support, account deletion,
+                             app-ads.txt
+packages/ops/                Operations scripts: the App Store and Google Play review accounts
 packages/shared/             Zod schemas, money, offer, order and time helpers, generated database types
 packages/integration-tests/  Tests against a running local Supabase (auth hooks, OTP, JWT, storage,
                              Realtime chat, push delivery, the payment flow with a fake Stripe,
@@ -68,6 +76,8 @@ supabase/
   tests/database/            pgTAP tests
   seed.sql                   Pilot and demo campuses, demo users, meetup spots
   config.jsonc               Local Supabase settings (auth hooks, email templates, functions)
+docs/policies/               Terms, privacy, Buyer Protection and other policy drafts for a lawyer
+docs/launch/                 Production setup, alerts runbook, App Review, store listings, pilot plan
 ```
 
 ## Setup
@@ -98,13 +108,19 @@ pnpm dev
 standard local-development key that every Supabase CLI install uses; it is not a secret. Never
 put the secret key (`sb_secret_...`) in the app.
 
-Press `w` in the Expo terminal for the web version, or scan the QR code with Expo Go. On a
-phone, `127.0.0.1` means the phone itself, so set `EXPO_PUBLIC_SUPABASE_URL` in
-`apps/mobile/.env` to your computer's LAN address (for example `http://192.168.1.20:54321`).
-Expo Go is enough for browsing, selling and chat. Payments and push notifications need a
-development build (`npx expo run:ios` or `npx expo run:android` in `apps/mobile`, or EAS
-Build), because Apple Pay, Google Pay and the return from bank verification depend on the
-app's own merchant ID and URL scheme.
+Press `w` in the Expo terminal for the web version. On a phone, `127.0.0.1` means the phone
+itself, so set `EXPO_PUBLIC_SUPABASE_URL` in `apps/mobile/.env` to your computer's LAN address
+(for example `http://192.168.1.20:54321`). The dev server opens a development build ("Cirqlu
+Dev") when you scan its QR code: make one with `npx expo run:ios` or `npx expo run:android`
+in `apps/mobile`, or with EAS (`eas build --profile development`). Expo Go is enough for
+browsing, selling and chat: press `s` in the Expo terminal to switch to it. Payments, ads and
+push notifications need the development build, because Apple Pay, Google Pay, AdMob and the
+return from bank verification depend on the app's own IDs and URL scheme.
+
+`app.config.ts` builds three variants, chosen by `APP_VARIANT`: development (Cirqlu Dev,
+`com.cirqlu.app.dev`, `cirqlu-dev://`), preview (Cirqlu Preview, `com.cirqlu.app.preview`,
+`cirqlu-preview://`) and production (Cirqlu, `com.cirqlu.app`, `cirqlu://`). They install
+side by side. `expo start` uses development.
 
 ### Push notifications
 
@@ -112,8 +128,9 @@ Chat messages, offers and booking updates create rows in `notifications`. Whethe
 is set up, the app shows messages in the inbox and the rest in its notification center.
 Sending them to phones takes three steps, none of which local development needs:
 
-1. Link the app to an Expo project, which adds its project ID to `app.json`
-   (`extra.eas.projectId`). Without it the app skips push registration.
+1. Link the app to an Expo project. `eas init` prints the project ID; set it as
+   `EAS_PROJECT_ID` where builds are made, and `app.config.ts` puts it in
+   `extra.eas.projectId`. Without it the app skips push registration.
 
    ```bash
    cd apps/mobile && npx eas-cli@latest init
@@ -205,10 +222,12 @@ end-to-end tests use this server.
    curl -X POST -H "Authorization: Bearer <JOBS_SECRET>" http://127.0.0.1:54321/functions/v1/jobs
    ```
 
-**Production.**
+**Production.** [docs/launch/production.md](docs/launch/production.md) walks through all of
+it, with Stripe's live-mode settings. In short:
 
 1. Deploy the functions and set their secrets. `APP_URL` is where the payout setup pages send
-   sellers back to (default `cirqlu://`), and `PAYMENTS_PUBLIC_URL` overrides the payments
+   sellers back to: `cirqlu://` for the store app (the default), `cirqlu-preview://` on a
+   staging project used by preview builds. `PAYMENTS_PUBLIC_URL` overrides the payments
    function's own public URL if it isn't `<project URL>/functions/v1/payments`.
 
    ```bash
@@ -233,11 +252,12 @@ end-to-end tests use this server.
    select vault.create_secret('<the same JOBS_SECRET>', 'jobs_function_secret');
    ```
 
-4. Apple Pay: register the merchant ID `merchant.com.cirqlu.app` (set in `app.json`) with
-   Apple, and add Stripe's certificate to it from the Stripe dashboard. Google Pay needs no
-   setup beyond `enableGooglePay`, which `app.json` already sets.
+4. Apple Pay: register the merchant ID `merchant.com.cirqlu.app` (set in `app.config.ts`)
+   with Apple, and add Stripe's certificate to it from the Stripe dashboard. Google Pay is
+   turned on by `enableGooglePay` in `app.config.ts`; live payments with it need Google's
+   approval of the app (see the production guide).
 
-The Stripe plugin's `disableSPM` option in `app.json` installs Stripe's iOS SDK with
+The Stripe plugin's `disableSPM` option in `app.config.ts` installs Stripe's iOS SDK with
 CocoaPods. Its Swift Package Manager route needs the whole app built as dynamic frameworks.
 Stripe has deprecated the CocoaPods route; when it's removed, set `ios.useFrameworks` to
 `dynamic` with expo-build-properties and drop `disableSPM`.
@@ -252,6 +272,12 @@ Seeded accounts: `alex@demo.edu`, `sam@demo.edu` (Demo University) and
 `jordan@college.harvard.edu` (Harvard). Demo University has five listings, including Sam's
 shop (`/shop/sams-cuts`); Harvard has two. Seeded listings have no photos, so the app shows
 a category tile in their place.
+
+`review@cirqlu.test` stands in for the App Store and Google Play review account: after you
+enter the address, the app asks for a password (`review-local-password`) instead of sending
+a code. Only allowlisted review accounts can sign in with a password. In production,
+`pnpm --filter @cirqlu/ops review-accounts` sets up the real one on a closed demo campus
+([docs/launch/app-review.md](docs/launch/app-review.md)).
 
 ### Admin console
 
@@ -274,6 +300,8 @@ pnpm --filter @cirqlu/admin dev
 ```
 
 Open <http://localhost:3100> and sign in as `admin@cirqlu.test` with the code from Mailpit.
+The dashboard's System health card shows the open alerts from the database's health checks
+([docs/launch/operations.md](docs/launch/operations.md)).
 A staff account is a `signup_allowlist` row with the role `moderator` or `admin` and no
 campus, added before the person first signs in. Anyone else who signs in is told the account
 can't use the console.
@@ -306,7 +334,23 @@ To deploy it:
 3. Have the host send the security headers a static site can't set itself: a
    Content-Security-Policy that limits `connect-src` and `img-src` to the site and the
    Supabase project and sets `frame-ancestors 'none'`. Exported pages carry inline scripts,
-   so `script-src` needs `'unsafe-inline'` or the scripts' hashes.
+   so `script-src` needs `'unsafe-inline'` or the scripts' hashes. The production guide has
+   a complete example.
+
+### Website
+
+`apps/site` is Cirqlu's public website: what Cirqlu is, the policies from `docs/policies`
+(with the company's details filled in), support, account deletion and `app-ads.txt`. The app
+and the stores link to it. It's a static Next.js export.
+
+```bash
+pnpm --filter @cirqlu/site dev
+```
+
+It runs at <http://localhost:3200>, with placeholders such as "[Company legal name]" until
+the `SITE_*` settings in `apps/site/.env.example` are set. The release build
+(`pnpm --filter @cirqlu/site build:release`) refuses to finish without them and writes the
+site to `apps/site/out`.
 
 ### Ads, crash reports and analytics
 
@@ -315,16 +359,17 @@ show Google's test ads. None of them run in the web build.
 
 **AdMob**
 
-1. Create the iOS and Android apps in AdMob, then replace Google's sample app IDs in
-   `apps/mobile/app.json` (`iosAppId` and `androidAppId` under the
-   `react-native-google-mobile-ads` plugin). The sample IDs only serve test ads.
+1. Create the iOS and Android apps in AdMob, and set their app IDs as `ADMOB_IOS_APP_ID` and
+   `ADMOB_ANDROID_APP_ID` where production builds are made. A production build stops without
+   them. Development and preview builds use Google's sample app IDs, which only serve test
+   ads.
 2. Create a native ad unit (the feed) and an adaptive banner unit (the listing page) for each
    platform, and set the four `EXPO_PUBLIC_ADMOB_*` variables (see `.env.example`) where
    release builds are made. A release build without them shows test ads.
 3. In AdMob, under Privacy & messaging, publish a GDPR message and a US state regulations
    message. The app shows Google's consent form when one applies.
-4. Serve `app-ads.txt` from the root of the website listed in the App Store and Google Play,
-   with the line AdMob gives you (Apps > app-ads.txt), such as
+4. Serve `app-ads.txt` from the root of the website listed in the App Store and Google Play.
+   The website (`apps/site`) writes it from `SITE_ADMOB_PUBLISHER_ID`, as
    `google.com, pub-0000000000000000, DIRECT, f08c47fec0942fa0`.
 
 Ads need a development build (`npx expo run:ios` or `run:android`); Expo Go has no AdMob.
@@ -370,10 +415,16 @@ Ads need a development build (`npx expo run:ios` or `run:android`); Expo Go has 
 | `pnpm --filter @cirqlu/admin dev`                          | The admin console at port 3100                                                    |
 | `pnpm --filter @cirqlu/admin build`                        | Export the console as a static site to `apps/admin/out`                           |
 | `pnpm --filter @cirqlu/admin e2e`                          | Playwright tests of the console (needs `pnpm db:start`)                           |
+| `pnpm --filter @cirqlu/site dev`                           | The website at port 3200                                                          |
+| `pnpm --filter @cirqlu/site build:release`                 | Export the website to `apps/site/out`; stops if a `SITE_*` setting is missing     |
+| `pnpm --filter @cirqlu/site e2e`                           | Playwright tests of the website (builds it with sample settings)                  |
+| `pnpm --filter @cirqlu/ops review-accounts`                | Set up the App Store and Google Play review account (see `docs/launch`)           |
+| `pnpm --filter @cirqlu/mobile icons`                       | Redraw the app icons and store images                                             |
 
 CI (`.github/workflows/ci.yml`) runs the checks and tests above on every push and builds the
-console. The end-to-end tests start the Expo dev server, the console and the functions' dev
-server themselves, or reuse ones already running on ports 8081, 3100 and 54329. The Stripe
+console and the website. The end-to-end tests start the Expo dev server, the console, the
+website and the functions' dev server themselves, or reuse ones already running on ports
+8081, 3100, 3200 and 54329. The Stripe
 adapter's tests also run against [stripe-mock](https://github.com/stripe/stripe-mock) when
 it's running (`docker run -p 12111:12111 stripe/stripe-mock`), which checks each call
 against Stripe's API spec. CI always runs them.
@@ -388,6 +439,12 @@ against Stripe's API spec. CI always runs them.
 - A Custom Access Token hook adds `campus_id`, `app_role` and `account_status` to every JWT.
   Row-level security uses them to show students only their own campus.
 - `signup_allowlist` admits staff and App Review accounts that have no campus address.
+- Students can only sign in with an emailed code: receiving it is what proves they study
+  there. Supabase Auth also accepts passwords, so the access token hook refuses a token to
+  any session that began with a password, unless the address is allowlisted with
+  `password_sign_in` (the App Review accounts, which live on a demo campus closed to
+  sign-ups). "Confirm email" must stay on in production: with it off, Auth would give a new
+  address a session before anyone proved they own it.
 
 **Pilot campus decision:** Harvard is seeded with `harvard.edu`, which admits every Harvard
 address, staff included. To admit only students, replace it with the student subdomains (for
@@ -468,8 +525,14 @@ promoted sale and a 48-hour protection window.
   account can take transfers, then moves to it. Payouts are manual: the seller sees an
   earnings balance and taps Cash out.
 - `ledger_entries` records every charge, refund and transfer, and `cashouts` every payout,
-  so the books can be checked against Stripe. Card chargebacks are recorded on the order,
-  whose timeline and handoff time are the evidence.
+  so the books can be checked against Stripe.
+- When a buyer disputes the card payment with their bank (a chargeback) before the seller
+  has been paid, the webhook puts the order on hold, so no transfer goes out while the bank
+  decides. Staff answer the dispute in Stripe with the order's timeline and handoff time,
+  and record the bank's decision in the console: if the bank sided with Cirqlu, the order
+  carries on; if with the buyer, the order is closed as refunded, the ledger records the
+  money the bank took back, and both people are told. A Buyer Protection decision waits
+  until the bank has decided, so a buyer can't be refunded twice.
 
 ## How moderation works
 
@@ -512,6 +575,17 @@ promoted sale and a 48-hour protection window.
   nobody chatted about or ordered. Their other listings are archived, so chats, orders and
   reviews still make sense to the other people in them. The account function then deletes
   their sign-in; if it stops partway, the jobs function finishes the deletion.
+
+## How Cirqlu is watched
+
+- Health checks in the database run every 5 minutes (pg_cron) and look for orders stuck past
+  a deadline, Stripe work that's overdue, stuck cash outs, failing jobs and calls, disputes,
+  card disputes and reports waiting for staff, and missing setup. Each failing check opens
+  an alert, which the console's dashboard shows and a webhook posts to the team chat, and a
+  heartbeat service raises the alarm if the checks stop running.
+- A daily job deletes what the privacy policy says Cirqlu keeps only for a while: in-app
+  notifications and sign-in records after 90 days, among others.
+- [docs/launch/operations.md](docs/launch/operations.md) explains each alert and what to do.
 
 ## How promoted listings work
 

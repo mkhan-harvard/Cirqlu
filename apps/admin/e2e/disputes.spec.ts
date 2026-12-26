@@ -1,6 +1,8 @@
 import { adminClient } from '@cirqlu/integration-tests/env';
+import { postItem } from '@cirqlu/integration-tests/fixtures';
 
 import {
+  callFunction,
   disputedOrder,
   expect,
   fakeStripe,
@@ -99,5 +101,84 @@ test('an admin decides a dispute with a partial refund, and the money moves', as
   expect(decision).toEqual({
     resolution: 'partial_refund',
     resolution_note: 'The shade is cracked but the lamp works.',
+  });
+});
+
+test("a card dispute holds the seller's money until an admin records the bank's decision", async ({
+  page,
+}) => {
+  const run = runId();
+  const [seller, buyer] = await Promise.all([
+    newStudent(`Lock Seller ${run}`),
+    newStudent(`Lock Buyer ${run}`),
+  ]);
+  const title = `Bike lock ${run}`;
+  // Paid ($27.24 with the fee) and handed over with the buyer's code.
+  const item = await postItem(seller, { title, priceCents: 2500 });
+  const { data: orderId, error } = await buyer.client.rpc('create_order', {
+    p_listing_id: item.id,
+  });
+  if (error) throw error;
+  await callFunction(buyer, 'payments/checkout', { order_id: orderId });
+  await fakeStripe(`pay-order/${orderId}`);
+  const { data: secret, error: secretError } = await buyer.client
+    .from('order_secrets')
+    .select('handoff_code')
+    .eq('order_id', orderId)
+    .single();
+  if (secretError) throw secretError;
+  const { error: handoffError } = await seller.client.rpc('confirm_handoff', {
+    p_order_id: orderId,
+    p_code: secret.handoff_code,
+  });
+  if (handoffError) throw handoffError;
+  // Instead of reporting a problem in the app, the buyer goes to their bank.
+  await fakeStripe(`dispute-order/${orderId}`);
+
+  await page.goto(`/orders/?id=${orderId}`);
+  const detail = page.getByTestId('order-detail');
+  const card = detail.getByTestId('card-dispute');
+  await expect(card).toContainText('With the bank');
+  await expect(card).toContainText("The seller isn't paid until the bank decides.");
+  // There's no problem report to decide, and the chat is evidence for the bank.
+  await expect(detail.getByTestId('decide-dispute')).toHaveCount(0);
+  await expect(detail.getByRole('heading', { name: 'The chat' })).toBeVisible();
+  await card.screenshot({ path: 'test-results/screens/card-dispute.png', animations: 'disabled' });
+
+  const form = card.getByTestId('close-card-dispute');
+  await form.getByRole('button', { name: "Record the bank's decision" }).click();
+  await expect(form.getByRole('alert')).toHaveText('Choose who the bank sided with.');
+  await form.getByRole('radio', { name: /The bank sided with the buyer/ }).check();
+  await form
+    .getByLabel('Note for the record')
+    .fill('Stripe reported the bank decided for the buyer.');
+  await form.getByRole('button', { name: "Record the bank's decision" }).click();
+
+  await expect(detail.getByText('Recorded: the bank sided with the buyer')).toBeVisible();
+  await expect(card).toContainText('Buyer won');
+  await expect(card.getByTestId('close-card-dispute')).toHaveCount(0);
+  await expect(detail.getByTestId('order-timeline')).toContainText(
+    'Card dispute closed: the bank returned $27.24 to the buyer',
+  );
+  // The bank took the $27.24 back from Cirqlu, and the seller isn't paid.
+  await expect(detail.getByTestId('ledger-entry')).toHaveText([
+    /Card charged.*\+\$27\.24/,
+    /Refunded to the buyer.*−\$27\.24/,
+  ]);
+  await expect(detail.getByTestId('ledger-kept')).toHaveText('+$0.00');
+  await expect(detail.getByTestId('money')).toContainText('Seller gets$0.00');
+
+  // Cirqlu sends no refund of its own, even after the jobs run.
+  await fakeStripe('run-jobs');
+  expect(await fakeStripe(`order/${orderId}`, 'GET')).toEqual({ refunds: [], transfers: [] });
+  const { data: order } = await adminClient()
+    .from('orders')
+    .select('status, cancel_reason, refund_cents')
+    .eq('id', orderId)
+    .single();
+  expect(order).toEqual({
+    status: 'refunded',
+    cancel_reason: 'chargeback_lost',
+    refund_cents: 2724,
   });
 });

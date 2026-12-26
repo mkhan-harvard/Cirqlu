@@ -21,6 +21,17 @@ describe('friendlyError', () => {
     ).toMatch(/wrong or has expired/);
   });
 
+  it('explains a wrong review-account password', () => {
+    expect(
+      friendlyError({
+        status: 400,
+        code: 'invalid_credentials',
+        message: 'Invalid login credentials',
+      }),
+    ).toBe("That email and password don't match.");
+    expect(describeError({ code: 'invalid_credentials', message: 'x' }).expected).toBe(true);
+  });
+
   it('passes through messages from our auth hooks', () => {
     const message = "Cirqlu isn't available at your school yet. Join the waitlist in the app.";
     expect(friendlyError({ status: 403, message })).toBe(message);

@@ -6,6 +6,7 @@ import { useState, type ReactNode } from 'react';
 
 import { formatMoney } from '@cirqlu/shared';
 
+import { HealthCard } from '@/components/health-card';
 import { OrdersChart } from '@/components/orders-chart';
 import { Badge, Card, ErrorState, Field, Loading, PageHeader, Select, Tabs } from '@/components/ui';
 import { fetchCampuses } from '@/features/campuses';
@@ -38,6 +39,9 @@ export default function DashboardPage() {
         title="Dashboard"
         description="How Cirqlu is doing, and what's waiting for staff."
       />
+
+      {/* Alerts cover all of Cirqlu, so they sit above the filters. */}
+      <HealthCard />
 
       {/* One row of filters, above everything they scope. */}
       <div className="mb-6 flex flex-wrap items-end gap-4">

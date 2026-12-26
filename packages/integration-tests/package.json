@@ -17,6 +17,7 @@
   },
   "dependencies": {
     "@cirqlu/functions": "workspace:*",
+    "@cirqlu/ops": "workspace:*",
     "@cirqlu/shared": "workspace:*",
     "@supabase/supabase-js": "^2.121.0"
   },

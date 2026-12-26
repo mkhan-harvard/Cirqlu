@@ -101,6 +101,7 @@ const icons = {
   camera: { ios: 'camera', android: 'photo_camera', web: 'photo_camera' },
   tech: { ios: 'wrench.and.screwdriver', android: 'build', web: 'build' },
   help: { ios: 'questionmark.circle', android: 'help', web: 'help' },
+  document: { ios: 'doc.text', android: 'description', web: 'description' },
   gavel: { ios: 'hammer', android: 'gavel', web: 'gavel' },
   unlock: { ios: 'lock.open', android: 'lock_open', web: 'lock_open' },
   promote: { ios: 'megaphone', android: 'campaign', web: 'campaign' },

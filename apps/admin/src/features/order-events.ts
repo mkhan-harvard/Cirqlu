@@ -8,6 +8,7 @@ export function staffEventLabel(event: string, data: unknown = null): string {
   const details = (data && typeof data === 'object' ? data : {}) as {
     reason?: unknown;
     amount_cents?: unknown;
+    outcome?: unknown;
   };
   const amount =
     typeof details.amount_cents === 'number' ? formatMoney(details.amount_cents) : null;
@@ -49,6 +50,11 @@ export function staffEventLabel(event: string, data: unknown = null): string {
       return 'Buyer reported a problem';
     case 'chargeback':
       return 'Buyer disputed the card payment with their bank';
+    case 'chargeback_closed':
+      if (details.outcome === 'lost') {
+        return `Card dispute closed: the bank returned ${amount ?? 'the payment'} to the buyer`;
+      }
+      return 'Card dispute closed: the bank sided with Cirqlu';
     case 'released':
       return 'Payment released to the seller';
     case 'transferred':
@@ -56,4 +62,52 @@ export function staffEventLabel(event: string, data: unknown = null): string {
     default:
       return event.replaceAll('_', ' ');
   }
+}
+
+/** A card dispute (chargeback) on an order, as its timeline tells it. */
+export type CardDispute = {
+  /** Stripe's dispute id. */
+  disputeId: string | null;
+  /** What the bank took back, as Stripe reported it. */
+  amountCents: number | null;
+  openedAt: string;
+  /** The bank's decision, once an admin has recorded it. */
+  outcome: 'won' | 'lost' | null;
+  closedAt: string | null;
+};
+
+type TimelineEvent = { event: string; data: unknown; created_at: string };
+
+/**
+ * The order's card disputes, oldest first. A 'chargeback_closed' event closes the open one
+ * with the same dispute id, as private.open_chargeback() does in the database.
+ */
+export function cardDisputes(events: TimelineEvent[]): CardDispute[] {
+  const disputes: CardDispute[] = [];
+  for (const { event, data, created_at: at } of events) {
+    const details = (data && typeof data === 'object' ? data : {}) as {
+      dispute_id?: unknown;
+      amount_cents?: unknown;
+      outcome?: unknown;
+    };
+    const disputeId = typeof details.dispute_id === 'string' ? details.dispute_id : null;
+    if (event === 'chargeback') {
+      disputes.push({
+        disputeId,
+        amountCents: typeof details.amount_cents === 'number' ? details.amount_cents : null,
+        openedAt: at,
+        outcome: null,
+        closedAt: null,
+      });
+    } else if (event === 'chargeback_closed') {
+      const open = disputes.findLast(
+        (dispute) => dispute.outcome === null && dispute.disputeId === disputeId,
+      );
+      if (open) {
+        open.outcome = details.outcome === 'lost' ? 'lost' : 'won';
+        open.closedAt = at;
+      }
+    }
+  }
+  return disputes;
 }

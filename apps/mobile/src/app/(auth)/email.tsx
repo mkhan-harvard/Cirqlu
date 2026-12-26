@@ -4,6 +4,7 @@ import { View } from 'react-native';
 
 import { emailSchema } from '@cirqlu/shared';
 
+import { PolicyLink } from '@/components/app/policy-link';
 import { Button, Screen, Text, TextField } from '@/components/ui';
 import { checkEmailDomain, sendSignInCode } from '@/features/auth/api';
 import { friendlyError } from '@/lib/errors';
@@ -32,6 +33,13 @@ export default function EmailScreen() {
         });
         return;
       }
+      if (check.password) {
+        router.push({
+          pathname: '/password',
+          params: { email: parsed.data, campus: check.campus?.name ?? '' },
+        });
+        return;
+      }
       await sendSignInCode(parsed.data);
       router.push({
         pathname: '/verify',
@@ -47,7 +55,16 @@ export default function EmailScreen() {
   return (
     <Screen
       edges={['bottom']}
-      footer={<Button title="Send code" onPress={submit} loading={submitting} />}
+      footer={
+        <View style={{ gap: spacing.sm }}>
+          <Button title="Send code" onPress={submit} loading={submitting} />
+          <Text variant="small" color="textSecondary" align="center" testID="terms-notice">
+            By continuing, you agree to Cirqlu's{' '}
+            <PolicyLink slug="terms">Terms of Service</PolicyLink> and{' '}
+            <PolicyLink slug="privacy">Privacy Policy</PolicyLink>.
+          </Text>
+        </View>
+      }
     >
       <View style={{ gap: spacing.sm }}>
         <Text variant="title">What's your school email?</Text>

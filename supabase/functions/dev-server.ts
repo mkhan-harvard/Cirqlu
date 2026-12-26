@@ -13,6 +13,7 @@
  * /__fake-stripe act out what happens on Stripe's side:
  *
  *   POST /__fake-stripe/pay-order/:orderId   the buyer pays for an order in PaymentSheet
+ *   POST /__fake-stripe/dispute-order/:orderId  the buyer's bank disputes the payment
  *   GET  /__fake-stripe/connect/setup/:id    the seller fills in Stripe's onboarding form
  *   POST /__fake-stripe/settle-payouts       Stripe pays out every pending cash out
  *   POST /__fake-stripe/run-jobs             the scheduled job runs now
@@ -149,6 +150,20 @@ fake.post('/pay-order/:orderId', async (c) => {
     return c.json({ error: 'This order has no payment yet. Open its checkout first.' }, 409);
   }
   return c.json(await deliver(await stripe.pay(paymentIntentId)));
+});
+
+// A chargeback: the buyer asks their bank to reverse the payment.
+fake.post('/dispute-order/:orderId', async (c) => {
+  const { data, error } = await admin
+    .from('orders')
+    .select('stripe_payment_intent_id, paid_at')
+    .eq('id', c.req.param('orderId'))
+    .maybeSingle();
+  if (error) throw error;
+  if (!data?.paid_at || !data.stripe_payment_intent_id) {
+    return c.json({ error: "This order hasn't been paid, so there's nothing to dispute." }, 409);
+  }
+  return c.json(await deliver(await stripe.dispute(data.stripe_payment_intent_id)));
 });
 
 // Stripe's onboarding form: finishing it reports the account ready, then goes back.

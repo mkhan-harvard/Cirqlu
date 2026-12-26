@@ -31,6 +31,10 @@ export function describeError(error: unknown): DescribedError {
   if (e.code === 'otp_expired' || /expired or is invalid/i.test(message)) {
     return expected('That code is wrong or has expired. Check your email or send a new one.');
   }
+  // Only App Review accounts have passwords (see the sign_in_guard migration).
+  if (e.code === 'invalid_credentials' || /invalid login credentials/i.test(message)) {
+    return expected("That email and password don't match.");
+  }
   // Supabase Auth hooks return the message we wrote in SQL (e.g. unsupported school).
   if (e.status === 403 && message) return expected(message);
   // The Edge Functions, and the phone's payment sheet, word their errors for people.

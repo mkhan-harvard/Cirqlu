@@ -117,6 +117,19 @@ describe('orderEventLabel', () => {
     expect(orderEventLabel('handoff_unlocked', false)).toBe('Taken off hold by Cirqlu');
   });
 
+  it("follows a card dispute to the bank's decision", () => {
+    expect(orderEventLabel('chargeback', true)).toBe('Card payment disputed');
+    expect(orderEventLabel('chargeback_closed', true, { outcome: 'won' })).toBe(
+      'Card dispute closed. The payment stands',
+    );
+    expect(orderEventLabel('chargeback_closed', true, { outcome: 'lost' })).toBe(
+      "The buyer's bank reversed the payment",
+    );
+    expect(orderEventLabel('chargeback_closed', false, { outcome: 'lost' })).toBe(
+      'Your bank returned the payment',
+    );
+  });
+
   it('hides steps that only matter to the other side', () => {
     expect(orderEventLabel('transferred', false)).toBeNull();
     expect(orderEventLabel('transferred', true)).toBe('Sent to your payout account');

@@ -9,6 +9,8 @@ export type DisputeReason = Enums<'dispute_reason'>;
 /** The rules in migration 0004 (orders_payments). */
 export const DEFAULT_BUYER_FEE_BPS = 500;
 export const DEFAULT_BUYER_FEE_FIXED_CENTS = 99;
+/** Hours after the handoff that the buyer can report a problem, unless the campus differs. */
+export const DEFAULT_PROTECTION_HOURS = 48;
 export const BUY_NOW_HOLD_MINUTES = 30;
 export const OFFER_PAYMENT_HOURS = 12;
 export const ITEM_HANDOFF_DAYS = 7;
@@ -116,6 +118,7 @@ export function orderEventLabel(
   const details = (data && typeof data === 'object' ? data : {}) as {
     reason?: unknown;
     amount_cents?: unknown;
+    outcome?: unknown;
   };
   switch (event) {
     case 'created':
@@ -160,6 +163,14 @@ export function orderEventLabel(
       return 'Problem reported';
     case 'chargeback':
       return 'Card payment disputed';
+    case 'chargeback_closed':
+      // The bank decided the card dispute: the buyer got the money back, or the payment stands.
+      if (details.outcome === 'lost') {
+        return isSeller
+          ? "The buyer's bank reversed the payment"
+          : 'Your bank returned the payment';
+      }
+      return 'Card dispute closed. The payment stands';
     case 'released':
       return isSeller ? 'You got paid' : 'Payment released to the seller';
     case 'transferred':

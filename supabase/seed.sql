@@ -21,9 +21,11 @@ insert into public.meetup_spots (campus_id, name, description, sort_order) value
   ('00000000-0000-4000-8000-000000000002', 'Library front steps', 'Well lit at night.', 2);
 
 -- Staff and App Review accounts (local addresses only) ----------------------------------
-insert into public.signup_allowlist (email, role, campus_id, note) values
-  ('admin@cirqlu.test', 'admin', null, 'Local admin for the admin console'),
-  ('review@cirqlu.test', 'user', '00000000-0000-4000-8000-000000000002', 'App Review demo account');
+-- The review account signs in with a password (review-local-password), like the accounts
+-- App Review and Google Play reviewers get in production.
+insert into public.signup_allowlist (email, role, campus_id, note, password_sign_in) values
+  ('admin@cirqlu.test', 'admin', null, 'Local admin for the admin console', false),
+  ('review@cirqlu.test', 'user', '00000000-0000-4000-8000-000000000002', 'App Review demo account', true);
 
 -- Demo users ----------------------------------------------------------------------------
 -- Sign in as any of them with the email code flow; codes land in the local mail catcher
@@ -40,8 +42,13 @@ select
 from (values
   ('10000000-0000-4000-8000-000000000001'::uuid, 'alex@demo.edu'),
   ('10000000-0000-4000-8000-000000000002'::uuid, 'sam@demo.edu'),
-  ('10000000-0000-4000-8000-000000000003'::uuid, 'jordan@college.harvard.edu')
+  ('10000000-0000-4000-8000-000000000003'::uuid, 'jordan@college.harvard.edu'),
+  ('10000000-0000-4000-8000-000000000004'::uuid, 'review@cirqlu.test')
 ) as u (id, email);
+
+update auth.users
+   set encrypted_password = extensions.crypt('review-local-password', extensions.gen_salt('bf'))
+ where id = '10000000-0000-4000-8000-000000000004';
 
 insert into auth.identities (id, user_id, provider_id, provider, identity_data, last_sign_in_at, created_at, updated_at)
 select
@@ -52,7 +59,8 @@ from auth.users as u
 where u.id in (
   '10000000-0000-4000-8000-000000000001',
   '10000000-0000-4000-8000-000000000002',
-  '10000000-0000-4000-8000-000000000003'
+  '10000000-0000-4000-8000-000000000003',
+  '10000000-0000-4000-8000-000000000004'
 );
 
 update public.profiles as p
@@ -64,7 +72,8 @@ update public.profiles as p
   from (values
     ('10000000-0000-4000-8000-000000000001'::uuid, 'Alex Rivera', 'alex', 2027::smallint, 'Selling my dorm stuff before I move off campus.'),
     ('10000000-0000-4000-8000-000000000002'::uuid, 'Sam Chen', 'sam', 2028::smallint, 'Barber on weekends. DM to book.'),
-    ('10000000-0000-4000-8000-000000000003'::uuid, 'Jordan Lee', 'jordan', 2026::smallint, null)
+    ('10000000-0000-4000-8000-000000000003'::uuid, 'Jordan Lee', 'jordan', 2026::smallint, null),
+    ('10000000-0000-4000-8000-000000000004'::uuid, 'Avery Reviewer', 'appreview', null, null)
   ) as v (id, display_name, username, grad_year, bio)
  where p.id = v.id;
 

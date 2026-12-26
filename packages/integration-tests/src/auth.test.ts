@@ -3,14 +3,21 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { adminClient, publicClient, uniqueEmail } from './env';
 import { decodeJwt } from './jwt';
 import { waitForOtp } from './mail';
+import { signInWithCode } from './students';
 
 const HARVARD_CAMPUS_ID = '00000000-0000-4000-8000-000000000001';
+const DEMO_CAMPUS_ID = '00000000-0000-4000-8000-000000000002';
+const USE_THE_CODE = 'Sign in with the code we email to your school address.';
 const createdUserIds: string[] = [];
+const allowlisted: string[] = [];
 
 afterAll(async () => {
   const admin = adminClient();
   for (const id of createdUserIds) await admin.auth.admin.deleteUser(id);
+  if (allowlisted.length) await admin.from('signup_allowlist').delete().in('email', allowlisted);
 });
+
+const password = () => `It-${Math.random().toString(36).slice(2)}-${Date.now().toString(36)}`;
 
 describe('campus email sign-in', () => {
   it('tells the app which schools are supported', async () => {
@@ -77,5 +84,101 @@ describe('campus email sign-in', () => {
       p_school_name: 'Nowhere College',
     });
     expect(error).toBeNull();
+  });
+});
+
+describe('password sign-in', () => {
+  it('gives no session to a password sign-up with a campus address', async () => {
+    const email = uniqueEmail('college.harvard.edu');
+    const secret = password();
+    const { data, error } = await publicClient().auth.signUp({ email, password: secret });
+    expect(error).toBeNull();
+    expect(data.session).toBeNull();
+
+    // All it does is email the address's owner a code, which signs them in as usual...
+    const owner = publicClient();
+    const { data: verified, error: verifyError } = await owner.auth.verifyOtp({
+      email,
+      token: await waitForOtp(email),
+      type: 'email',
+    });
+    expect(verifyError).toBeNull();
+    createdUserIds.push(verified.user!.id);
+    expect(decodeJwt(verified.session!.access_token)).toMatchObject({
+      campus_id: HARVARD_CAMPUS_ID,
+    });
+
+    // ...and the password left on the account never works.
+    const again = await publicClient().auth.signInWithPassword({ email, password: secret });
+    expect(again.error?.status).toBe(403);
+    expect(again.data.session).toBeNull();
+  });
+
+  it("won't sign a student in with a password they set themselves", async () => {
+    const email = uniqueEmail('college.harvard.edu');
+    const { client, userId } = await signInWithCode(email);
+    createdUserIds.push(userId);
+    const secret = password();
+    const { error: setError } = await client.auth.updateUser({ password: secret });
+    expect(setError).toBeNull();
+
+    const { data, error } = await publicClient().auth.signInWithPassword({
+      email,
+      password: secret,
+    });
+    expect(error?.status).toBe(403);
+    expect(error?.message).toBe(USE_THE_CODE);
+    expect(data.session).toBeNull();
+
+    // Their code session is unaffected.
+    const { error: refreshError } = await client.auth.refreshSession();
+    expect(refreshError).toBeNull();
+  });
+
+  it('signs an allowlisted review account in with its password', async () => {
+    const admin = adminClient();
+    const email = uniqueEmail('review.cirqlu.test');
+    const secret = password();
+    const { error: allowError } = await admin.from('signup_allowlist').insert({
+      email,
+      role: 'user',
+      campus_id: DEMO_CAMPUS_ID,
+      password_sign_in: true,
+      note: 'Integration test',
+    });
+    expect(allowError).toBeNull();
+    allowlisted.push(email);
+    const { data: created, error: createError } = await admin.auth.admin.createUser({
+      email,
+      password: secret,
+      email_confirm: true,
+    });
+    expect(createError).toBeNull();
+    createdUserIds.push(created.user!.id);
+
+    const supabase = publicClient();
+    const { data: check } = await supabase.rpc('check_email_domain', { p_email: email });
+    expect(check).toMatchObject({ supported: true, password: true, campus: { slug: 'demo' } });
+
+    const { data, error } = await supabase.auth.signInWithPassword({ email, password: secret });
+    expect(error).toBeNull();
+    expect(decodeJwt(data.session!.access_token)).toMatchObject({
+      campus_id: DEMO_CAMPUS_ID,
+      app_role: 'user',
+    });
+    const { error: refreshError } = await supabase.auth.refreshSession();
+    expect(refreshError).toBeNull();
+
+    // Taking the account off password sign-in ends it at the next refresh.
+    await admin.from('signup_allowlist').update({ password_sign_in: false }).eq('email', email);
+    const { error: refusedError } = await supabase.auth.refreshSession();
+    expect(refusedError?.message).toBe(USE_THE_CODE);
+  });
+
+  it('never offers students a password', async () => {
+    const { data } = await publicClient().rpc('check_email_domain', {
+      p_email: 'someone@college.harvard.edu',
+    });
+    expect(data).not.toHaveProperty('password');
   });
 });

@@ -4,6 +4,7 @@ export * from './listings';
 export * from './money';
 export * from './offers';
 export * from './orders';
+export * from './policies';
 export * from './promotions';
 export * from './safety';
 export * from './time';

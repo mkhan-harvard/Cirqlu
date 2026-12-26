@@ -1,4 +1,6 @@
-import { expect, staffState, test } from './helpers';
+import { adminClient } from '@cirqlu/integration-tests/env';
+
+import { disputedOrder, expect, newStudent, runId, staffState, test } from './helpers';
 
 test.use({ storageState: staffState('admin') });
 
@@ -42,4 +44,29 @@ test('the dashboard shows sales, fees, the queues and orders per day', async ({ 
   // The campus filter narrows it to one school.
   await page.getByTestId('campus-filter').selectOption({ label: 'Harvard University' });
   await expect(page.getByText('(America/New_York)')).toBeVisible();
+});
+
+test('the health card shows the open alerts from the last check', async ({ page }) => {
+  const run = runId();
+  const [seller, buyer] = await Promise.all([
+    newStudent(`Alert Seller ${run}`),
+    newStudent(`Alert Buyer ${run}`),
+  ]);
+  await disputedOrder(seller, buyer, { title: `Alert lamp ${run}`, priceCents: 2500 });
+  // pg_cron runs the checks every 5 minutes; run them now instead of waiting.
+  const { error } = await adminClient().rpc('run_health_checks');
+  if (error) throw error;
+
+  // Other alerts may be open too (earlier runs leave disputes, and Vault has no webhook
+  // here), so look only for this one.
+  await page.goto('/');
+  const health = page.getByTestId('health');
+  await expect(health).toContainText('Checked less than a minute ago');
+  const disputes = health
+    .getByTestId('health-alert')
+    .filter({ hasText: 'Buyer Protection disputes to decide' });
+  await expect(disputes).toContainText('Warning');
+  await expect(disputes).toContainText('in the console under Orders');
+  await expect(disputes).toContainText('Open since');
+  await health.screenshot({ path: 'test-results/screens/health.png', animations: 'disabled' });
 });

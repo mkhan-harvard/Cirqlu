@@ -1,0 +1,21 @@
+{
+  "name": "@cirqlu/ops",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Scripts the team runs against a Supabase project, such as setting up the app-store review accounts.",
+  "exports": {
+    "./review-accounts": "./src/review-accounts.ts"
+  },
+  "scripts": {
+    "review-accounts": "node --disable-warning=ExperimentalWarning src/review-accounts-cli.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.121.0"
+  },
+  "devDependencies": {
+    "@cirqlu/shared": "workspace:*",
+    "@types/node": "^22.0.0"
+  }
+}

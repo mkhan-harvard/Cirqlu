@@ -124,6 +124,7 @@ function RootNavigator() {
         <Stack.Screen name="account/shop" options={{ ...pushed, title: 'Your shop' }} />
         <Stack.Screen name="account/blocked" options={{ ...pushed, title: 'Blocked people' }} />
         <Stack.Screen name="account/delete" options={{ ...pushed, title: 'Delete account' }} />
+        <Stack.Screen name="account/legal" options={{ ...pushed, title: 'Policies and legal' }} />
         <Stack.Screen name="chat/[id]" options={{ ...pushed, title: '' }} />
         <Stack.Screen name="notifications" options={{ ...pushed, title: 'Notifications' }} />
         <Stack.Screen name="checkout/[orderId]" options={{ ...pushed, title: 'Checkout' }} />

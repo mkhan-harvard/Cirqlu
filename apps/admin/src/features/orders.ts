@@ -103,6 +103,27 @@ export async function unlockHandoff(orderId: string, note: string) {
   if (error) throw error;
 }
 
+export type CardDisputeOutcome = 'won' | 'lost';
+
+/**
+ * Records the bank's decision on the order's open card dispute (admins only). It moves no
+ * money through Stripe: the bank already has, and a transfer that's due again goes out with
+ * the next run of the jobs function. Returns the order's status afterwards.
+ */
+export async function closeCardDispute(
+  orderId: string,
+  outcome: CardDisputeOutcome,
+  note: string,
+): Promise<string> {
+  const { data, error } = await supabase().rpc('admin_close_chargeback', {
+    p_order_id: orderId,
+    p_outcome: outcome,
+    p_note: note,
+  });
+  if (error) throw error;
+  return data;
+}
+
 export const LEDGER_LABELS: Record<LedgerEntry['kind'], string> = {
   charge: 'Card charged',
   refund: 'Refunded to the buyer',

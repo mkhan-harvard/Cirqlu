@@ -33,9 +33,10 @@ import {
   Textarea,
   type Tone,
 } from '@/components/ui';
-import { staffEventLabel } from '@/features/order-events';
+import { cardDisputes, staffEventLabel, type CardDispute } from '@/features/order-events';
 import { ACTION_LABELS, fetchActions } from '@/features/moderation';
 import {
+  closeCardDispute,
   fetchLedger,
   fetchOrder,
   fetchOrderEvents,
@@ -43,6 +44,7 @@ import {
   LEDGER_LABELS,
   unlockHandoff,
   type AdminOrder,
+  type CardDisputeOutcome,
   type OrderView,
 } from '@/features/orders';
 import { refundOrder, resolveDispute, type Settlement } from '@/lib/admin-function';
@@ -185,6 +187,8 @@ function OrderDetail({ id }: { id: string }) {
   const refresh = useRefreshAll();
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const order = useQuery({ queryKey: ['order', id], queryFn: () => fetchOrder(id) });
+  // The timeline below shares this query.
+  const events = useQuery({ queryKey: ['order-events', id], queryFn: () => fetchOrderEvents(id) });
 
   if (order.isPending) return <Loading />;
   if (order.isError) return <ErrorState error={order.error} onRetry={() => void order.refetch()} />;
@@ -193,8 +197,13 @@ function OrderDetail({ id }: { id: string }) {
 
   const admin = staff.role === 'admin';
   const held = isHeld(data);
-  // Staff can read the chat only while the order has a dispute or is on hold.
-  const chatOpen = !!data.dispute || data.handoff_locked;
+  const bankDisputes = cardDisputes(events.data ?? []);
+  // The database closes the newest open one.
+  const openBankDispute = bankDisputes.findLast((dispute) => dispute.outcome === null);
+  // Staff can read the chat only while the order has a dispute or is on hold, or when the
+  // buyer disputed the card payment: the chat is evidence for the bank.
+  const chatOpen =
+    !!data.dispute || data.handoff_locked || data.status === 'disputed' || bankDisputes.length > 0;
   const names: Record<string, string> = {};
   if (data.buyer) names[data.buyer.id] = data.buyer.display_name;
   if (data.seller) names[data.seller.id] = data.seller.display_name;
@@ -267,9 +276,40 @@ function OrderDetail({ id }: { id: string }) {
         </Card>
       ) : null}
 
-      {data.status === 'disputed' ? (
+      {bankDisputes.map((dispute, index) => (
+        <CardDisputeCard
+          key={dispute.disputeId ?? index}
+          order={data}
+          dispute={dispute}
+          decide={dispute === openBankDispute ? (admin ? 'admin' : 'moderator') : null}
+          onDecided={async (outcome) => {
+            setOutcome(
+              outcome === 'won'
+                ? {
+                    tone: 'success',
+                    title: 'Recorded: the bank sided with Cirqlu',
+                    body: 'The payment stands, and the order picks up where it stopped.',
+                  }
+                : {
+                    tone: 'success',
+                    title: 'Recorded: the bank sided with the buyer',
+                    body: "The ledger has the money the bank took back. The seller isn't paid for an order the card dispute held.",
+                  },
+            );
+            await refresh();
+          }}
+        />
+      ))}
+
+      {data.status === 'disputed' && data.dispute?.status === 'open' ? (
         <Card title="Decide">
-          {admin ? (
+          {openBankDispute ? (
+            <p className="text-sm text-zinc-600">
+              The buyer&apos;s bank is deciding a card dispute on this payment, so record the
+              bank&apos;s decision first. Stripe can&apos;t refund a disputed payment, and the bank
+              can take back money paid to the seller.
+            </p>
+          ) : admin ? (
             <DecideDispute
               order={data}
               onDecided={async (settlement, resolution) => {
@@ -337,6 +377,211 @@ function OrderDetail({ id }: { id: string }) {
 
       <OrderActions orderId={data.id} />
     </div>
+  );
+}
+
+const BANK_OUTCOMES: {
+  value: CardDisputeOutcome;
+  title: string;
+  describe: (order: AdminOrder, dispute: CardDispute) => string;
+}[] = [
+  {
+    value: 'won',
+    title: 'The bank sided with Cirqlu',
+    describe: (order) => {
+      if (order.status !== 'disputed') return 'The payment stands. Nothing else changes.';
+      if (order.dispute?.status === 'open') {
+        return "The payment stands, and the buyer's problem report waits for your decision.";
+      }
+      if (order.released_at) {
+        return `The payment stands, and the seller is sent their ${formatMoney(order.seller_payout_cents)}.`;
+      }
+      if (order.handed_off_at) {
+        return 'The payment stands. The order goes back to its protection window, and the seller is paid when it ends.';
+      }
+      return 'The payment stands. The order goes back to waiting for the handoff.';
+    },
+  },
+  {
+    value: 'lost',
+    title: 'The bank sided with the buyer',
+    describe: (order, dispute) => {
+      const amount = formatMoney(dispute.amountCents ?? order.total_cents);
+      return order.status === 'disputed'
+        ? `The bank gave the buyer ${amount} back from Cirqlu's Stripe balance. The order ends refunded, the seller isn't paid, and Stripe has nothing left to refund.`
+        : `The bank gave the buyer ${amount} back from Cirqlu's Stripe balance. The seller was already paid, so Cirqlu bears the loss.`;
+    },
+  },
+];
+
+/**
+ * A card dispute (chargeback): the buyer asked their bank to reverse the payment. Staff
+ * answer it in Stripe's Dashboard; when Stripe reports the bank's decision, an admin
+ * records it here.
+ */
+function CardDisputeCard({
+  order,
+  dispute,
+  decide,
+  onDecided,
+}: {
+  order: AdminOrder;
+  dispute: CardDispute;
+  /** Who may record the decision on this one, or null when it isn't the one to record. */
+  decide: 'admin' | 'moderator' | null;
+  onDecided: (outcome: CardDisputeOutcome) => Promise<void>;
+}) {
+  return (
+    <Card
+      title="Card dispute"
+      testId="card-dispute"
+      actions={
+        dispute.outcome === null ? (
+          <Badge tone="warning">With the bank</Badge>
+        ) : dispute.outcome === 'won' ? (
+          <Badge tone="success">Cirqlu won</Badge>
+        ) : (
+          <Badge tone="neutral">Buyer won</Badge>
+        )
+      }
+    >
+      <Details
+        items={[
+          ['Opened', formatDateTime(dispute.openedAt)],
+          [
+            'Amount',
+            dispute.amountCents === null ? (
+              <span className="text-zinc-500">Not reported</span>
+            ) : (
+              formatMoney(dispute.amountCents)
+            ),
+          ],
+          ['Stripe dispute', dispute.disputeId],
+          ...(dispute.outcome && dispute.closedAt
+            ? ([
+                [
+                  'Decision',
+                  dispute.outcome === 'won'
+                    ? 'The bank sided with Cirqlu'
+                    : 'The bank sided with the buyer',
+                ],
+                ['Recorded', formatDateTime(dispute.closedAt)],
+              ] as [string, ReactNode][])
+            : []),
+        ]}
+      />
+      {dispute.outcome === null ? (
+        <div className="mt-4 space-y-4">
+          <p className="text-sm text-zinc-600">
+            The buyer asked their bank to reverse the card payment.{' '}
+            {order.status === 'disputed' ? "The seller isn't paid until the bank decides. " : ''}
+            Answer it in Stripe&apos;s Dashboard under Disputes before its deadline: the handoff
+            time, the timeline and the chat on this page are the evidence.
+          </p>
+          {decide === 'admin' ? (
+            <CloseCardDispute order={order} dispute={dispute} onDecided={onDecided} />
+          ) : decide === 'moderator' ? (
+            <p className="text-sm text-zinc-500">
+              When Stripe reports the bank&apos;s decision, an admin records it here, because it
+              decides who keeps the money.
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+    </Card>
+  );
+}
+
+function CloseCardDispute({
+  order,
+  dispute,
+  onDecided,
+}: {
+  order: AdminOrder;
+  dispute: CardDispute;
+  onDecided: (outcome: CardDisputeOutcome) => Promise<void>;
+}) {
+  const name = useId();
+  const [outcome, setOutcome] = useState<CardDisputeOutcome | null>(null);
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function record() {
+    setError(null);
+    if (!outcome) {
+      setError('Choose who the bank sided with.');
+      return;
+    }
+    if (!note.trim()) {
+      setError('Write a note for the record, such as what Stripe reported.');
+      return;
+    }
+    setBusy(true);
+    try {
+      await closeCardDispute(order.id, outcome, note.trim());
+      await onDecided(outcome);
+    } catch (e) {
+      setError(friendlyError(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form
+      className="space-y-4"
+      data-testid="close-card-dispute"
+      noValidate
+      onSubmit={(event) => {
+        event.preventDefault();
+        void record();
+      }}
+    >
+      <fieldset className="space-y-2">
+        <legend className="mb-2 text-sm font-medium text-zinc-800">What Stripe reported</legend>
+        {BANK_OUTCOMES.map((option) => (
+          <label
+            key={option.value}
+            className={`flex cursor-pointer gap-3 rounded-lg border p-3 text-sm ${
+              outcome === option.value ? 'border-brand-600 bg-brand-50/50' : 'border-zinc-200'
+            }`}
+          >
+            <input
+              type="radio"
+              name={name}
+              value={option.value}
+              checked={outcome === option.value}
+              onChange={() => setOutcome(option.value)}
+              className="mt-0.5 accent-brand-600"
+            />
+            <span>
+              <span className="block font-medium text-zinc-900">{option.title}</span>
+              <span className="text-zinc-600">{option.describe(order, dispute)}</span>
+            </span>
+          </label>
+        ))}
+      </fieldset>
+      <Field label="Note for the record">
+        {(id) => (
+          <Textarea
+            id={id}
+            value={note}
+            maxLength={1000}
+            placeholder="Stripe emailed on Jan 20: the bank decided for the cardholder."
+            onChange={(event) => setNote(event.target.value)}
+          />
+        )}
+      </Field>
+      {error ? (
+        <p role="alert" className="text-sm text-red-700">
+          {error}
+        </p>
+      ) : null}
+      <Button type="submit" variant="primary" loading={busy}>
+        Record the bank&apos;s decision
+      </Button>
+    </form>
   );
 }
 

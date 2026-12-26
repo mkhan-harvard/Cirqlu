@@ -21,7 +21,10 @@ export const testCategories: Category[] = [
 export function renderWithQueries(ui: ReactElement) {
   const client = new QueryClient({
     // No retries, no refetching, and no garbage-collection timers left running after a test.
-    defaultOptions: { queries: { retry: false, staleTime: Infinity, gcTime: Infinity } },
+    defaultOptions: {
+      queries: { retry: false, staleTime: Infinity, gcTime: Infinity },
+      mutations: { gcTime: Infinity },
+    },
   });
   client.setQueryData(['categories'], testCategories);
   function Wrapper({ children }: { children: ReactNode }) {
