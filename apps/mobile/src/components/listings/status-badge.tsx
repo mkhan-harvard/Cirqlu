@@ -4,12 +4,13 @@ import { Badge } from '@/components/ui';
 
 const labels: Record<
   Exclude<ListingStatus, 'active'>,
-  { label: string; tone: 'neutral' | 'warning' | 'success' }
+  { label: string; tone: 'neutral' | 'warning' | 'success' | 'danger' }
 > = {
   draft: { label: 'Draft', tone: 'neutral' },
   reserved: { label: 'Reserved', tone: 'warning' },
   sold: { label: 'Sold', tone: 'success' },
   archived: { label: 'Archived', tone: 'neutral' },
+  removed: { label: 'Taken down', tone: 'danger' },
 };
 
 /** Nothing for live listings; a badge for every other status. */

@@ -55,12 +55,25 @@ export function isPermanentStripeError(error: unknown): error is StripeGatewayEr
   );
 }
 
+/** Reads a JSON object from a request body. */
+export async function readJsonObject(request: Request): Promise<Record<string, unknown>> {
+  const body: unknown = await request.json().catch(() => null);
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    throw new HttpError(400, 'Send a JSON object.');
+  }
+  return body as Record<string, unknown>;
+}
+
+/** Checks that a request field is a UUID. */
+export function uuidField(value: unknown, name: string): string {
+  if (typeof value !== 'string' || !UUID.test(value)) {
+    throw new HttpError(400, `${name} must be a UUID.`);
+  }
+  return value;
+}
+
 /** Reads `{"order_id": "<uuid>"}` from a request body. */
 export async function readOrderId(request: Request): Promise<string> {
   const body = (await request.json().catch(() => null)) as { order_id?: unknown } | null;
-  const id = body?.order_id;
-  if (typeof id !== 'string' || !UUID.test(id)) {
-    throw new HttpError(400, 'order_id must be a UUID.');
-  }
-  return id;
+  return uuidField(body?.order_id, 'order_id');
 }

@@ -39,6 +39,14 @@ describe('friendlyError', () => {
     );
   });
 
+  it('passes through what our Edge Functions answer', () => {
+    const error = Object.assign(new Error('You have an order in progress.'), {
+      name: 'AppError',
+      status: 400,
+    });
+    expect(friendlyError(error)).toBe('You have an order in progress.');
+  });
+
   it('hides raw database messages', () => {
     expect(
       friendlyError({

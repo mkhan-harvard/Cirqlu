@@ -4,6 +4,13 @@
   "private": true,
   "type": "module",
   "description": "End-to-end API tests against a running local Supabase stack (`pnpm db:start`).",
+  "exports": {
+    "./env": "./src/env.ts",
+    "./fixtures": "./src/fixtures.ts",
+    "./global-setup": "./src/global-setup.ts",
+    "./mail": "./src/mail.ts",
+    "./students": "./src/students.ts"
+  },
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test:integration": "vitest run"

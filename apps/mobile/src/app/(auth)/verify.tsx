@@ -9,7 +9,8 @@ import { sendSignInCode, verifySignInCode } from '@/features/auth/api';
 import { friendlyError } from '@/lib/errors';
 import { useTheme } from '@/theme';
 
-const RESEND_SECONDS = 30;
+// Supabase Auth sends one code a minute per address (max_frequency in supabase/config.jsonc).
+const RESEND_SECONDS = 60;
 
 export default function VerifyScreen() {
   const { spacing } = useTheme();

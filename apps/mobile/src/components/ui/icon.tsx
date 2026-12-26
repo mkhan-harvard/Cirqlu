@@ -100,6 +100,9 @@ const icons = {
   moving: { ios: 'shippingbox', android: 'local_shipping', web: 'local_shipping' },
   camera: { ios: 'camera', android: 'photo_camera', web: 'photo_camera' },
   tech: { ios: 'wrench.and.screwdriver', android: 'build', web: 'build' },
+  help: { ios: 'questionmark.circle', android: 'help', web: 'help' },
+  gavel: { ios: 'hammer', android: 'gavel', web: 'gavel' },
+  unlock: { ios: 'lock.open', android: 'lock_open', web: 'lock_open' },
 } satisfies Record<string, SymbolViewProps['name']>;
 
 export type IconName = keyof typeof icons;

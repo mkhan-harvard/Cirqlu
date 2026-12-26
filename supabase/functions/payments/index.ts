@@ -1,6 +1,7 @@
 // Deno entry point. Needs STRIPE_SECRET_KEY. PAYMENTS_PUBLIC_URL overrides this function's
 // public URL (the one Stripe's onboarding form returns to), and APP_URL the app's link prefix.
-import { required, serviceClient, stripeFromEnv } from '../_shared/deno-env.ts';
+import { required, serviceClient } from '../_shared/deno-env.ts';
+import { stripeFromEnv } from '../_shared/deno-stripe.ts';
 import { supabaseAuthenticate, supabaseOrderStore } from '../_shared/supabase-order-store.ts';
 import { createPaymentsApp } from './app.ts';
 

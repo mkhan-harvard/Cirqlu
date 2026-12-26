@@ -37,11 +37,16 @@ jobs:
       - run: pnpm test
         env:
           STRIPE_MOCK_REQUIRED: '1'
+      - name: Build the admin console (a static site)
+        run: |
+          # The example holds the Supabase CLI's fixed local URL and key, nothing secret.
+          cp apps/admin/.env.example apps/admin/.env.local
+          pnpm --filter @cirqlu/admin build
 
   database:
     name: Database, integration and browser tests
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v5
       - uses: pnpm/action-setup@v4
@@ -71,6 +76,10 @@ jobs:
           # The example holds the Supabase CLI's fixed local URL and key, nothing secret.
           cp apps/mobile/.env.example apps/mobile/.env
           pnpm --filter @cirqlu/mobile e2e
+      # Students and orders are made through the API; a moderator and an admin then work
+      # the reports, flags, accounts, disputes and fees in the console.
+      - name: End-to-end tests (admin console against local Supabase)
+        run: pnpm --filter @cirqlu/admin e2e
       - name: Keep screenshots of failed end-to-end tests
         if: failure()
         uses: actions/upload-artifact@v4
@@ -79,5 +88,7 @@ jobs:
           path: |
             apps/mobile/test-results
             apps/mobile/playwright-report
+            apps/admin/test-results
+            apps/admin/playwright-report
           if-no-files-found: ignore
           retention-days: 7

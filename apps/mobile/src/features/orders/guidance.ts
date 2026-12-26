@@ -110,7 +110,25 @@ export function orderGuidance(order: GuidanceOrder): Guidance {
         body: 'Cirqlu is looking into it and will contact you both. The payment stays on hold until then.',
       };
 
-    case 'released':
+    case 'released': {
+      // Cirqlu decided a reported problem with a partial refund out of the seller's share.
+      const refund = order.refund_cents ?? 0;
+      if (refund > 0) {
+        return seller
+          ? {
+              tone: 'success',
+              title: 'You got paid',
+              body: `${formatMoney(order.seller_payout_cents)} is in your earnings. After looking into the problem, Cirqlu refunded ${formatMoney(refund)} of the price to ${other}.`,
+            }
+          : {
+              tone: 'info',
+              title: 'Partly refunded',
+              body: withRefundTiming(
+                order,
+                `After looking into the problem, Cirqlu refunded ${formatMoney(refund)} to your card and paid ${other} the rest.`,
+              ),
+            };
+      }
       return seller
         ? {
             tone: 'success',
@@ -118,6 +136,7 @@ export function orderGuidance(order: GuidanceOrder): Guidance {
             body: `${formatMoney(order.seller_payout_cents)} is in your earnings.`,
           }
         : { tone: 'success', title: 'Order complete', body: `${other} has been paid.` };
+    }
 
     case 'cancelled':
       return { tone: 'info', title: 'Cancelled', body: cancelledBody(order, other) };
@@ -135,6 +154,10 @@ function cancelledBody(order: GuidanceOrder, other: string): string {
       return byMe ? 'You cancelled before payment.' : `${other} cancelled before payment.`;
     case 'payment_timeout':
       return 'The hold ended before payment.';
+    case 'listing_removed':
+      return 'Cirqlu took the listing down, so the order was cancelled before payment. No money changed hands.';
+    case 'account_closed':
+      return 'An account on this order was closed, so it was cancelled before payment. No money changed hands.';
     default:
       return 'This order was cancelled.';
   }
@@ -166,11 +189,20 @@ function refundedBody(order: GuidanceOrder, other: string): string {
         ? `After looking into the problem, Cirqlu refunded ${amount} to ${other}.`
         : `After looking into the problem, Cirqlu refunded ${amount} to your card.`;
       break;
+    case 'admin_refund':
+      why = order.is_seller
+        ? `Cirqlu refunded ${other} in full. Contact Cirqlu support if you have questions.`
+        : `Cirqlu refunded ${amount} to your card.`;
+      break;
     default:
       why = `${amount} was refunded.`;
   }
-  if (order.is_seller) return why;
+  return order.is_seller ? why : withRefundTiming(order, why);
+}
+
+/** Once the refund is sent, the buyer is told how long their bank takes. */
+function withRefundTiming(order: GuidanceOrder, text: string): string {
   return order.refund_issued_at
-    ? `${why} Refunds take 5 to 10 business days to show on your statement.`
-    : why;
+    ? `${text} Refunds take 5 to 10 business days to show on your statement.`
+    : text;
 }

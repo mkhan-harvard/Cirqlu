@@ -1,10 +1,12 @@
 import { useRouter } from 'expo-router';
 import { View } from 'react-native';
 
+import { AccountNotice } from '@/components/safety/account-notice';
 import { Avatar, Badge, Button, Card, Icon, ListRow, Screen, Text } from '@/components/ui';
 import { publicImageUrl } from '@/features/media/images';
 import { useMyProfile } from '@/features/profile/queries';
 import { useMyShop } from '@/features/shops/queries';
+import { contactSupport, SUPPORT_EMAIL } from '@/lib/support';
 import { useAuth } from '@/providers/auth-provider';
 import { useTheme } from '@/theme';
 
@@ -30,6 +32,7 @@ export default function MeScreen() {
           <Badge label="Verified student" tone="success" icon="check" />
         </View>
       </View>
+      <AccountNotice />
       <Button
         title="Edit profile"
         variant="secondary"
@@ -109,6 +112,23 @@ export default function MeScreen() {
             Only you can see your email.
           </Text>
         </View>
+      </Card>
+
+      <Card>
+        <ListRow
+          icon="help"
+          label="Help and support"
+          value={SUPPORT_EMAIL}
+          onPress={() => void contactSupport()}
+          testID="support-row"
+        />
+        <ListRow
+          icon="trash"
+          label="Delete account"
+          destructive
+          onPress={() => router.push('/account/delete')}
+          testID="delete-account-row"
+        />
       </Card>
 
       <Button

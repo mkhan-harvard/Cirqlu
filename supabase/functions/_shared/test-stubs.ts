@@ -2,7 +2,8 @@
 // signed-in student. Tests override what they care about.
 import { type Mock, vi } from 'vitest';
 
-import type { OrderRecord, OrderStore, Student } from './order-store.ts';
+import type { AccountStore } from './accounts.ts';
+import type { OrderRecord, OrderStore, StaffMember, Student } from './order-store.ts';
 
 export const BUYER = '0b6c8a52-3c1e-4a8e-9d55-111111111111';
 export const SELLER = '0b6c8a52-3c1e-4a8e-9d55-222222222222';
@@ -71,5 +72,31 @@ export function student(id: string, values: Partial<Student> = {}): Student {
     cancelOrder: vi.fn(async () => 'cancelled' as const),
     confirmReceived: vi.fn(async () => {}),
     ...values,
+  };
+}
+
+export const ADMIN = '0b6c8a52-3c1e-4a8e-9d55-999999999999';
+
+export function staffMember(id: string, values: Partial<StaffMember> = {}): StaffMember {
+  return {
+    id,
+    role: 'admin',
+    resolveDispute: vi.fn<StaffMember['resolveDispute']>(async (_orderId, resolution) =>
+      resolution === 'refund' ? 'refunded' : 'released',
+    ),
+    refundOrder: vi.fn<StaffMember['refundOrder']>(async () => 'refunded'),
+    ...values,
+  };
+}
+
+/** An AccountStore whose every method is a spy. */
+export type StubAccounts = { [K in keyof AccountStore]: Mock<AccountStore[K]> };
+
+export function stubAccounts(): StubAccounts {
+  return {
+    deleteAccountData: vi.fn<AccountStore['deleteAccountData']>(async () => {}),
+    deleteFiles: vi.fn<AccountStore['deleteFiles']>(async () => 0),
+    deleteSignIn: vi.fn<AccountStore['deleteSignIn']>(async () => {}),
+    unfinishedDeletions: vi.fn<AccountStore['unfinishedDeletions']>(async () => []),
   };
 }

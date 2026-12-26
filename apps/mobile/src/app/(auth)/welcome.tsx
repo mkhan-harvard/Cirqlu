@@ -1,7 +1,8 @@
 import { router } from 'expo-router';
 import { View } from 'react-native';
 
-import { Button, Icon, Logo, Screen, Text, type IconName } from '@/components/ui';
+import { Button, Icon, Logo, Notice, Screen, Text, type IconName } from '@/components/ui';
+import { useSignedOutNotice } from '@/features/account/signed-out-notice';
 import { useTheme } from '@/theme';
 
 const promises: { icon: IconName; title: string; body: string }[] = [
@@ -24,11 +25,18 @@ const promises: { icon: IconName; title: string; body: string }[] = [
 
 export default function WelcomeScreen() {
   const { colors, spacing, radii } = useTheme();
+  // Why the app just signed someone out, such as a deleted account.
+  const [notice, dismissNotice] = useSignedOutNotice();
   return (
     <Screen
       footer={<Button title="Continue with school email" onPress={() => router.push('/email')} />}
     >
-      <View style={{ gap: spacing.xl, paddingTop: spacing.xxl }}>
+      {notice ? (
+        <View testID="signed-out-notice">
+          <Notice body={notice} onDismiss={dismissNotice} />
+        </View>
+      ) : null}
+      <View style={{ gap: spacing.xl, paddingTop: notice ? 0 : spacing.xxl }}>
         <Logo size={34} />
         <Text variant="display">The marketplace for your campus.</Text>
         <Text color="textSecondary">

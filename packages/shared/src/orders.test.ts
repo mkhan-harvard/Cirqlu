@@ -97,6 +97,26 @@ describe('orderEventLabel', () => {
     expect(orderEventLabel('wrong_code', true)).toBe('You entered a wrong code');
   });
 
+  it('says when Cirqlu stepped in', () => {
+    expect(orderEventLabel('refunded', false, { reason: 'dispute_refund' })).toBe(
+      'Cirqlu refunded you in full',
+    );
+    expect(orderEventLabel('refunded', true, { reason: 'admin_refund' })).toBe(
+      'Cirqlu refunded the buyer in full',
+    );
+    expect(orderEventLabel('refunded', false)).toBe('Cancelled after payment. Full refund');
+    expect(orderEventLabel('partial_refund', true, { amount_cents: 1000 })).toBe(
+      'Cirqlu refunded $10.00 of the price to the buyer',
+    );
+    expect(orderEventLabel('partial_refund', false, { amount_cents: 1000 })).toBe(
+      'Cirqlu refunded $10.00 of the price to you',
+    );
+    expect(orderEventLabel('cancelled', true, { reason: 'listing_removed' })).toBe(
+      'Cancelled by Cirqlu before payment',
+    );
+    expect(orderEventLabel('handoff_unlocked', false)).toBe('Taken off hold by Cirqlu');
+  });
+
   it('hides steps that only matter to the other side', () => {
     expect(orderEventLabel('transferred', false)).toBeNull();
     expect(orderEventLabel('transferred', true)).toBe('Sent to your payout account');

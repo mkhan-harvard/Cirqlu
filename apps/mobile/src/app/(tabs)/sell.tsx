@@ -5,7 +5,9 @@ import { View } from 'react-native';
 import { listingFormToRow } from '@cirqlu/shared';
 
 import { emptyListingForm, ListingForm } from '@/components/listings/listing-form';
-import { ErrorState, LoadingState, Text } from '@/components/ui';
+import { AccountNotice } from '@/components/safety/account-notice';
+import { ErrorState, LoadingState, Screen, Text } from '@/components/ui';
+import { useSuspension } from '@/features/account/queries';
 import { useSaveListing } from '@/features/listings/queries';
 import { ListingSaveError } from '@/features/listings/save';
 import { useMyShop } from '@/features/shops/queries';
@@ -17,12 +19,23 @@ export default function SellScreen() {
   const { spacing } = useTheme();
   const shop = useMyShop();
   const save = useSaveListing();
+  const suspended = useSuspension() !== null;
   // A new key gives a blank form after each listing is posted.
   const [formKey, setFormKey] = useState(0);
 
   if (shop.isPending) return <LoadingState />;
   if (shop.isError) {
     return <ErrorState message={friendlyError(shop.error)} onRetry={() => void shop.refetch()} />;
+  }
+  if (suspended) {
+    return (
+      <Screen edges={['top']}>
+        <View style={{ gap: spacing.md, paddingTop: spacing.sm }}>
+          <Text variant="title">Sell something</Text>
+          <AccountNotice action="post listings" />
+        </View>
+      </Screen>
+    );
   }
   const openShop = shop.data?.is_active ? { id: shop.data.id, name: shop.data.name } : null;
 

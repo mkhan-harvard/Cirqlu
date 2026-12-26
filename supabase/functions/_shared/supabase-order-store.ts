@@ -2,11 +2,13 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
 import {
   type Authenticate,
+  type AuthenticateStaff,
   DatabaseError,
   type OrderRecord,
   type OrderStatus,
   type OrderStore,
   type SellerAccount,
+  type StaffMember,
   type StripeAction,
 } from './order-store.ts';
 
@@ -250,6 +252,51 @@ export function supabaseAuthenticate(url: string, publicKey: string): Authentica
       async confirmReceived(orderId) {
         const { error: rpcError } = await client.rpc('confirm_received', { p_order_id: orderId });
         check(rpcError, 'confirm the order');
+      },
+    };
+  };
+}
+
+/**
+ * Checks an admin console user's access token. Their decisions then run with that token,
+ * so the database checks their role and records who decided.
+ */
+export function supabaseAuthenticateStaff(url: string, publicKey: string): AuthenticateStaff {
+  return async (token) => {
+    const client = createClient(url, publicKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+      global: { headers: { Authorization: `Bearer ${token}` } },
+    });
+    const { data, error } = await client.auth.getUser(token);
+    if (error || !data.user) return null;
+
+    const { data: profile } = await client
+      .from('profiles')
+      .select('role, status')
+      .eq('id', data.user.id)
+      .maybeSingle();
+    const row = profile as { role: StaffMember['role']; status: string } | null;
+
+    return {
+      id: data.user.id,
+      role: row?.status === 'active' ? row.role : 'user',
+      async resolveDispute(orderId, resolution, refundCents, note) {
+        const { data: status, error: rpcError } = await client.rpc('admin_resolve_dispute', {
+          p_order_id: orderId,
+          p_resolution: resolution,
+          p_refund_cents: refundCents,
+          p_note: note,
+        });
+        check(rpcError, 'resolve the dispute');
+        return status as OrderStatus;
+      },
+      async refundOrder(orderId, note) {
+        const { data: status, error: rpcError } = await client.rpc('admin_refund_order', {
+          p_order_id: orderId,
+          p_note: note,
+        });
+        check(rpcError, 'refund the order');
+        return status as OrderStatus;
       },
     };
   };

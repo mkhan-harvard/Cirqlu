@@ -426,7 +426,7 @@ select throws_ok(
   '22023', null, 'one target per report');
 select throws_ok($$ select public.report_content('spam', p_user_id => 'd0000000-0000-4000-8000-0000000003b1') $$,
   'P0002', 'Person not found.', 'students cannot report people on other campuses');
-select throws_ok($$ select * from public.reports $$, '42501', null, 'students cannot read the reports table');
+select is_empty($$ select * from public.reports $$, 'students cannot read reports, even their own');
 reset role;
 insert into public.reports (reporter_id, reported_user_id, reason)
 select 'd0000000-0000-4000-8000-0000000003a2', 'd0000000-0000-4000-8000-0000000003a1', 'spam'

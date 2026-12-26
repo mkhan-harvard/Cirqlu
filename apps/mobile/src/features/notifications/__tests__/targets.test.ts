@@ -20,6 +20,15 @@ describe('notificationTarget', () => {
     });
   });
 
+  it('opens the listing when Cirqlu took it down or put it back', () => {
+    const target = notificationTarget({ listing_id: 'listing-1', report_id: 'report-1' });
+    expect(target).toEqual({ kind: 'listing', id: 'listing-1' });
+    expect(notificationHref(target!)).toEqual({
+      pathname: '/listing/[id]',
+      params: { id: 'listing-1' },
+    });
+  });
+
   it('ignores data it does not understand', () => {
     expect(notificationTarget(null)).toBeNull();
     expect(notificationTarget(['order_id'])).toBeNull();

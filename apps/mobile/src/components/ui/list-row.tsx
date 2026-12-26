@@ -11,12 +11,15 @@ export function ListRow({
   label,
   value,
   onPress,
+  destructive = false,
   testID,
 }: {
   icon: IconName;
   label: string;
   value?: string;
   onPress: () => void;
+  /** For rows that lead to something that can't be undone, like deleting the account. */
+  destructive?: boolean;
   testID?: string;
 }) {
   const { colors, spacing } = useTheme();
@@ -39,14 +42,14 @@ export function ListRow({
           width: 36,
           height: 36,
           borderRadius: 18,
-          backgroundColor: colors.primarySoft,
+          backgroundColor: destructive ? colors.dangerSoft : colors.primarySoft,
           alignItems: 'center',
           justifyContent: 'center',
         }}
       >
-        <Icon name={icon} size={18} color="primary" />
+        <Icon name={icon} size={18} color={destructive ? 'danger' : 'primary'} />
       </View>
-      <Text variant="bodyStrong" style={{ flex: 1 }}>
+      <Text variant="bodyStrong" color={destructive ? 'danger' : 'text'} style={{ flex: 1 }}>
         {label}
       </Text>
       {value ? <Text color="textSecondary">{value}</Text> : null}

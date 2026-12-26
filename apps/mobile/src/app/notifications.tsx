@@ -32,6 +32,12 @@ const icons: Record<NotificationKind, IconName> = {
   review_received: 'star',
   payout_paid: 'bank',
   payout_failed: 'warning',
+  listing_removed: 'flag',
+  listing_restored: 'check',
+  report_resolved: 'shield',
+  account_status: 'lock',
+  dispute_resolved: 'gavel',
+  handoff_unlocked: 'unlock',
 };
 
 export default function NotificationsScreen() {
@@ -66,7 +72,7 @@ export default function NotificationsScreen() {
           <EmptyState
             icon="bell"
             title="You're all caught up"
-            body="Offers, orders and payouts show up here. Messages are in your inbox."
+            body="Offers, orders, payouts and news from Cirqlu show up here. Messages are in your inbox."
           />
         )
       }

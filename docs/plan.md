@@ -86,7 +86,7 @@ Where the logic lives:
 apps/mobile/app/        (auth)/ · (tabs)/{index,search,sell,inbox,me} · listing/[id] · shop/[slug] · user/[id]
                         chat/[id] · checkout/[orderId] · order/[id] · orders · earnings · settings/
 apps/mobile/src/        api/ (supabase client + query hooks per domain) · components/ · features/ · theme/
-apps/admin/             Next.js App Router console (Phase 4)
+apps/admin/             Next.js App Router console, exported as a static site (Phase 4)
 packages/shared/        zod schemas, enums, generated DB types (supabase gen types), money formatting
 supabase/migrations/    0001_campuses_profiles_auth · 0002_listings_shops_search · 0003_chat_offers_notifications
                         0004_orders_payments · 0005_trust_safety · 0006_promotions
@@ -179,18 +179,40 @@ Each phase ends with its tests passing, a commit and a push.
   - A dev server (`supabase/functions/dev-server.ts`) runs the three functions on Node with that fake, for local work and for the end-to-end tests.
   - The web build can't show PaymentSheet. It sets up the payment and says payments work in the phone app; the end-to-end tests then pay through the fake.
   - Stripe sends events to two endpoints, one for Cirqlu's account and one for connected accounts, each with its own signing secret. Both point to `stripe-webhook`.
-  - After five wrong codes the order locks and the lock goes in its timeline. Admins see it in Phase 4's console; there is no separate alert yet.
-  - A dispute holds the money. Resolving it (refund, partial refund or release) comes with the admin console in Phase 4, as planned.
+  - After five wrong codes the order locks and the lock goes in its timeline. Staff see it in the Phase 4 console; there is no separate alert.
+  - A dispute holds the money until an admin decides it in the Phase 4 console (refund, partial refund or release).
   - Sellers are asked to set up payouts when one of their orders is paid, not at their first offer.
   - Without the jobs function's URL in Vault (local development), the cron job still moves orders past their deadlines in SQL; the Stripe follow-up waits until the function runs.
   - On Android and web, filled icons (rating stars, the saved heart, the selected tab) use Material Symbols' filled font. expo-symbols ships only the outlined one, where those draw as outlines.
 - _Done when:_ the full loop works in Stripe test mode: pay → handoff → release → transfer → cash out. Cancellations and no-show cases refund automatically, and replaying a webhook changes nothing. Met with the fake Stripe, not yet with Stripe's test mode: the integration and end-to-end tests run pay → handoff → release → transfer → cash out → payout against the real database and functions; cancellations, missed handoffs and expired holds refund or cancel on their own; and a replayed webhook is answered as a duplicate and changes nothing. Running it against Stripe's test mode needs a Stripe account's test keys, on your machine (steps in the README).
 
-**Phase 4: Trust and safety, admin console**
+**Phase 4: Trust and safety, admin console (done)**
 
-- Migration 0005: reports, moderation flags, rate limits, account deletion and anonymization.
-- `apps/admin`: reports queue, listing moderation, user suspend/ban, orders and disputes (refund, partial refund or release through the `admin` function), campus and fee settings, metrics (gross sales, take rate, orders per day).
-- _Done when:_ a report leads to an admin action end to end, and resolving a dispute moves the money correctly.
+- Migration 0005, in two files: `20261226030000_trust_safety_types.sql` adds enum values (Postgres has to commit them before they can be used) and `20261226030100_trust_safety.sql` holds the rest:
+  - the moderation log (`moderation_actions`), and what staff can read: reports, every order with its timeline, dispute and ledger entries, payout accounts and cash outs, and a chat only when it was reported, is between a reporter and the person they reported, or belongs to a disputed or held order;
+  - prohibited-item screening (`prohibited_terms`, `listing_flags`, the `listings_screen` trigger);
+  - rate limits on messages, offers, new chats, listings, unpaid orders and reports;
+  - staff actions: `staff_close_report`, `staff_moderate_listing` (take down, restore, clear a flag), `staff_remove_message`, `staff_set_account_status` (suspend, ban, reactivate), `staff_unlock_handoff`, plus `staff_users` and `staff_metrics` for the console;
+  - admin actions: `admin_resolve_dispute`, `admin_refund_order`, `admin_set_fees` and `admin_save_campus`;
+  - account deletion: `account_deletion_blockers`, `delete_account_data`, `account_files` and `unfinished_account_deletions`.
+- Edge Functions: `admin` (`POST /resolve-dispute` and `POST /refund`, which record the decision in the database and then move the money in Stripe) and `account` (`POST /delete`: the data, the photos, then the sign-in). `jobs` also finishes deletions that stopped partway.
+- App: Delete account under Me, with what stops it and a confirmation; a notice in chat, Sell, Me and on listings while an account is suspended or banned; taken-down listings shown to their seller with the reason; notifications for takedowns, restores, account changes and resolved reports; the dispute decision and its note on the order.
+- `apps/admin` (Next.js, exported as a static site): sign-in with an email code; a dashboard with gross sales, take rate, fees, refunds, new students, live listings, an orders-per-day chart and what's waiting for staff, for 7, 30 or 90 days and per campus; the reports queue with the reported listing, message, chat or person and the actions for each; flagged listings; accounts with search, suspension, bans, their listings, reports and history; orders with views for disputes, held handoffs and recent orders, each with its money, timeline, ledger, chat and the dispute decision or refund; the activity log; campuses and fees.
+- Tests: pgTAP for screening, rate limits, every staff and admin action, what staff can read, deletion and the console's reads (176 assertions; 577 in all); Vitest for the `admin`, `account` and `jobs` functions (94 tests in the functions) and the console's helpers (20 tests); 6 integration tests for a report through to a takedown, partial and full refunds through the `admin` function against the fake Stripe, and account deletion; Jest for the suspension notice, deletion and the new order guidance (112 tests in the app); Playwright for the console (a moderator takes down a reported listing and puts it back, clears one flag and acts on another, suspends and reactivates an account; an admin decides a dispute, opens a campus and sets its fees, and reads the dashboard; a student is turned away) and for the app (a student deletes their account and signs up again with the same email).
+- Changes from the original plan:
+  - Reports and `report_content` had arrived in Phase 2, so this phase adds the queue and what staff do with a report.
+  - Screening flags a listing for review and never blocks it, so a false match doesn't stop an honest seller. A listing staff cleared isn't flagged again for the same words.
+  - Staff actions check the live role and status in `profiles`, so a demoted or suspended moderator can't act once the change is made. Reads use the role in the access token, and the token hook gives staff whose account isn't active the student role, so their reading access ends when the token next refreshes, within the hour.
+  - A deleted account is anonymized as "Deleted user" rather than removed, so the other people in its chats, orders and reviews keep their records. Listings nobody chatted about or ordered are deleted; the rest are archived.
+  - When a suspended or banned student deletes their account, a SHA-256 hash of their email (not the address) is kept in `private.closed_account_emails`, and sign-up refuses it. Anyone else can sign up again with the same email.
+  - `seller_payout_cents` is a generated column (item price minus the promotion fee minus any partial refund taken from the seller), so the payout after a partial refund can't drift from the amounts.
+  - Students can't see which staff member decided their dispute: the `resolved_by` column isn't granted to them.
+  - Error messages for the app and the console come from one place, `packages/shared/src/errors.ts`.
+  - The Deno code that creates the Stripe client moved to `_shared/deno-stripe.ts`, so the `account` function, which doesn't call Stripe, doesn't load its SDK or need its key.
+  - The console is a static export (`output: 'export'` with `trailingSlash`), so any static host can serve it without a Node server. Pages for one record take the id in the query string (`/orders/?id=…`), because a static export can't generate a page per id. The host has to send its security headers (README).
+  - "Five wrong codes alert an admin": a held order shows on the dashboard under "Waiting for staff" and in the orders' On hold view. There is no push or email alert to staff.
+  - The functions' dev server gained `GET /__fake-stripe/order/:orderId`, which shows the refunds and transfers the fake Stripe made for an order, so the console's tests can check the money moved.
+- _Done when:_ a report leads to an admin action end to end, and resolving a dispute moves the money correctly. Met, against the fake Stripe: in the console's end-to-end tests a student reports a listing and a moderator takes it down, which resolves the report and tells the seller and the reporter; and an admin decides a dispute on a $25 sale with a $10 refund, after which the buyer has $10 back, the seller is paid $15, Cirqlu keeps the $2.24 fee, and the fake Stripe's refund and transfer match. The integration tests cover the full refund the same way. Running dispute decisions against Stripe's test mode needs a Stripe account's test keys.
 
 **Phase 5: Monetization and analytics**
 

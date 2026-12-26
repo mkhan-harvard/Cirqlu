@@ -12,6 +12,7 @@ const statusBadges = {
   sold: { label: 'Sold', tone: 'success' },
   archived: { label: 'No longer listed', tone: 'neutral' },
   draft: { label: 'No longer listed', tone: 'neutral' },
+  removed: { label: 'No longer listed', tone: 'neutral' },
 } as const;
 
 /** The listing a chat is about, pinned above the messages. */

@@ -15,7 +15,7 @@ The build plan, with the reasoning behind each decision, is in [docs/plan.md](do
 | 1     | Shops, listings with photos, feed, search, favorites                   | Done        |
 | 2     | Chat, offers, service time requests, notifications, reports, blocking  | Done        |
 | 3     | Payments and Buyer Protection (Stripe Connect), handoff codes, payouts | Done        |
-| 4     | Moderation, rate limits, account deletion, admin console               | Not started |
+| 4     | Moderation, rate limits, account deletion, admin console               | Done        |
 | 5     | Promoted listings, AdMob, analytics                                    | Not started |
 | 6     | Store builds, policies, production setup                               | Not started |
 
@@ -39,17 +39,27 @@ apps/mobile/                 Expo app (iOS, Android; web is used for automated t
   src/providers/             Auth, data cache, Stripe
   src/theme/                 Colors, spacing, type scale
   e2e/                       Playwright tests that drive the web build against local Supabase
+apps/admin/                  Staff console (Next.js, exported as a static site)
+  src/app/(console)/         Dashboard, reports, flagged listings, orders and disputes, accounts,
+                             activity, campuses and fees
+  src/features/              Supabase reads and staff actions per area
+  src/components/            Console shell, UI kit, records, chat log, orders-per-day chart
+  e2e/                       Playwright tests: staff sign in and work the queues in a browser
 packages/shared/             Zod schemas, money, offer, order and time helpers, generated database types
 packages/integration-tests/  Tests against a running local Supabase (auth hooks, OTP, JWT, storage,
-                             Realtime chat, push delivery, the payment flow with a fake Stripe)
+                             Realtime chat, push delivery, the payment flow with a fake Stripe,
+                             moderation, dispute decisions, account deletion)
 supabase/
   migrations/                Schema, row-level security, SQL functions
   functions/notify/          Sends push notifications through Expo
   functions/payments/        Checkout, cancel, "All good", payout setup and cash out (for the app)
   functions/stripe-webhook/  Stripe's events: payments, chargebacks, connected accounts, payouts
-  functions/jobs/            Refunds, transfers and cash-out checks; pg_cron calls it every 5 min
-  functions/_shared/         Stripe adapter, order store, fake Stripe, push delivery
-  functions/dev-server.ts    The payment functions on Node with a fake Stripe (local use, e2e)
+  functions/jobs/            Refunds, transfers, cash-out checks and unfinished account deletions;
+                             pg_cron calls it every 5 min
+  functions/admin/           Dispute decisions and refunds by Cirqlu staff (moves money in Stripe)
+  functions/account/         Account deletion (data, photos, sign-in)
+  functions/_shared/         Stripe adapter, order and account stores, fake Stripe, push delivery
+  functions/dev-server.ts    The functions on Node with a fake Stripe (local use, e2e)
   tests/database/            pgTAP tests
   seed.sql                   Pilot and demo campuses, demo users, meetup spots
   config.jsonc               Local Supabase settings (auth hooks, email templates, functions)
@@ -238,31 +248,89 @@ Seeded accounts: `alex@demo.edu`, `sam@demo.edu` (Demo University) and
 shop (`/shop/sams-cuts`); Harvard has two. Seeded listings have no photos, so the app shows
 a category tile in their place.
 
+### Admin console
+
+Staff work in `apps/admin`, a Next.js site exported as static files. They sign in with an
+email code, as students do, and the console reads and writes through Supabase with their own
+token, so row-level security and each SQL function's role check apply to every action.
+Dispute decisions and refunds move money, so they go through the `admin` Edge Function,
+which records the decision in the database and then calls Stripe.
+
+```bash
+cp apps/admin/.env.example apps/admin/.env.local
+```
+
+```bash
+pnpm --filter @cirqlu/functions dev
+```
+
+```bash
+pnpm --filter @cirqlu/admin dev
+```
+
+Open <http://localhost:3100> and sign in as `admin@cirqlu.test` with the code from Mailpit.
+A staff account is a `signup_allowlist` row with the role `moderator` or `admin` and no
+campus, added before the person first signs in. Anyone else who signs in is told the account
+can't use the console.
+
+| What staff do                                                               | Moderator | Admin |
+| --------------------------------------------------------------------------- | --------- | ----- |
+| Work reports; take down, restore and clear flagged listings                 | Yes       | Yes   |
+| Remove chat messages, suspend and reactivate students, take orders off hold | Yes       | Yes   |
+| Ban and unban accounts; suspend or reactivate other staff                   | No        | Yes   |
+| Decide disputes and refund orders                                           | No        | Yes   |
+| Change campuses and fees                                                    | Read only | Yes   |
+
+To deploy it:
+
+1. Build it with the production values of `NEXT_PUBLIC_SUPABASE_URL`,
+   `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` and `NEXT_PUBLIC_FUNCTIONS_URL`, which are compiled
+   into the pages. The site is written to `apps/admin/out`, and any static host can serve it.
+
+   ```bash
+   pnpm --filter @cirqlu/admin build
+   ```
+
+2. Deploy the `admin` function and the `account` function, which the app's Delete account
+   screen calls. `admin` uses the `STRIPE_SECRET_KEY` set for payments.
+
+   ```bash
+   pnpm exec supabase functions deploy admin account
+   ```
+
+3. Have the host send the security headers a static site can't set itself: a
+   Content-Security-Policy that limits `connect-src` and `img-src` to the site and the
+   Supabase project and sets `frame-ancestors 'none'`. Exported pages carry inline scripts,
+   so `script-src` needs `'unsafe-inline'` or the scripts' hashes.
+
 ## Scripts
 
-| Command                                                    | What it does                                                          |
-| ---------------------------------------------------------- | --------------------------------------------------------------------- |
-| `pnpm dev`                                                 | Start the Expo dev server                                             |
-| `pnpm lint`                                                | ESLint (Expo config)                                                  |
-| `pnpm typecheck`                                           | TypeScript, every package                                             |
-| `pnpm test`                                                | Unit tests: Vitest (`packages/shared`, `supabase/functions`), Jest    |
-| `pnpm format`                                              | Prettier                                                              |
-| `pnpm db:start`                                            | Start local Supabase (Postgres, Auth, Storage, Realtime, Mailpit)     |
-| `pnpm db:reset`                                            | Rebuild the local database from migrations and `seed.sql`             |
-| `pnpm db:test`                                             | pgTAP tests in `supabase/tests`                                       |
-| `pnpm db:lint`                                             | Check SQL functions with plpgsql_check                                |
-| `pnpm db:types`                                            | Regenerate `packages/shared/src/database.types.ts` after a migration  |
-| `pnpm db:stop`                                             | Stop local Supabase                                                   |
-| `pnpm --filter @cirqlu/functions dev`                      | Payment functions on Node with a fake Stripe, at port 54329           |
-| `pnpm --filter @cirqlu/integration-tests test:integration` | Auth, storage, Realtime chat, push and payment tests (local Supabase) |
-| `pnpm --filter @cirqlu/mobile e2e`                         | Playwright tests on the web build (needs `pnpm db:start` and `.env`)  |
+| Command                                                    | What it does                                                                      |
+| ---------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `pnpm dev`                                                 | Start the Expo dev server                                                         |
+| `pnpm lint`                                                | ESLint (Expo config for the app, Next config for the console)                     |
+| `pnpm typecheck`                                           | TypeScript, every package                                                         |
+| `pnpm test`                                                | Unit tests: Vitest (`packages/shared`, `supabase/functions`, `apps/admin`), Jest  |
+| `pnpm format`                                              | Prettier                                                                          |
+| `pnpm db:start`                                            | Start local Supabase (Postgres, Auth, Storage, Realtime, Mailpit)                 |
+| `pnpm db:reset`                                            | Rebuild the local database from migrations and `seed.sql`                         |
+| `pnpm db:test`                                             | pgTAP tests in `supabase/tests`                                                   |
+| `pnpm db:lint`                                             | Check SQL functions with plpgsql_check                                            |
+| `pnpm db:types`                                            | Regenerate `packages/shared/src/database.types.ts` after a migration              |
+| `pnpm db:stop`                                             | Stop local Supabase                                                               |
+| `pnpm --filter @cirqlu/functions dev`                      | The Edge Functions on Node with a fake Stripe, at port 54329                      |
+| `pnpm --filter @cirqlu/integration-tests test:integration` | Auth, storage, Realtime chat, push, payment and moderation tests (local Supabase) |
+| `pnpm --filter @cirqlu/mobile e2e`                         | Playwright tests on the web build (needs `pnpm db:start` and `.env`)              |
+| `pnpm --filter @cirqlu/admin dev`                          | The admin console at port 3100                                                    |
+| `pnpm --filter @cirqlu/admin build`                        | Export the console as a static site to `apps/admin/out`                           |
+| `pnpm --filter @cirqlu/admin e2e`                          | Playwright tests of the console (needs `pnpm db:start`)                           |
 
-CI (`.github/workflows/ci.yml`) runs the checks and tests above on every push. The end-to-end
-tests start the Expo dev server and the payment functions' dev server themselves, or reuse
-ones already running on ports 8081 and 54329. The Stripe adapter's tests also run against
-[stripe-mock](https://github.com/stripe/stripe-mock) when it's running
-(`docker run -p 12111:12111 stripe/stripe-mock`), which checks each call against Stripe's API
-spec. CI always runs them.
+CI (`.github/workflows/ci.yml`) runs the checks and tests above on every push and builds the
+console. The end-to-end tests start the Expo dev server, the console and the functions' dev
+server themselves, or reuse ones already running on ports 8081, 3100 and 54329. The Stripe
+adapter's tests also run against [stripe-mock](https://github.com/stripe/stripe-mock) when
+it's running (`docker run -p 12111:12111 stripe/stripe-mock`), which checks each call
+against Stripe's API spec. CI always runs them.
 
 ## How sign-up is restricted
 
@@ -279,14 +347,15 @@ spec. CI always runs them.
 address, staff included. To admit only students, replace it with the student subdomains (for
 example `college.harvard.edu`) in `supabase/seed.sql` and in production.
 
-To add a campus:
+Admins add campuses and change their fees in the console, under Campuses and fees. In SQL:
 
 ```sql
 insert into public.campuses (name, slug, email_domains, timezone)
 values ('Example University', 'example', '{example.edu}', 'America/New_York');
 ```
 
-Add a row to `public.fee_schedules` for it as well (buyer fee, promotion fee, protection window).
+Without a row in `public.fee_schedules` it uses the default fees: 5% + $0.99, 8% for a
+promoted sale and a 48-hour protection window.
 
 ## How listings are protected
 
@@ -295,7 +364,7 @@ Add a row to `public.fee_schedules` for it as well (buyer fee, promotion fee, pr
   item-only and service-only fields are used correctly.
 - The same trigger allows only these status changes: draft → active or archived, active →
   archived or sold, and archived → active. A sold listing can't be edited. Only orders set
-  `reserved`.
+  `reserved`, and only staff and account suspensions set `removed`.
 - Row-level security shows other students only active, reserved and sold listings on their own
   campus. Sellers see all of their own listings; favorites are visible only to their owner.
 - `search_listings` runs under the caller's row-level security. It combines full-text search
@@ -324,7 +393,7 @@ Add a row to `public.fee_schedules` for it as well (buyer fee, promotion fee, pr
   chat then shows a reminder that only payments in Cirqlu are covered by Buyer Protection.
 - Blocking (`block_user`) hides each person's listings from the other and stops new messages
   and offers between them. The blocked person isn't told. Reports (`report_content`) on a
-  person, listing or message are stored for the moderation queue in Phase 4.
+  person, listing or message go to the console's reports queue.
 
 ## How payments are protected
 
@@ -342,11 +411,11 @@ Add a row to `public.fee_schedules` for it as well (buyer fee, promotion fee, pr
   `transfer-<order>`, so a retried call can't charge, refund or pay twice.
 - The buyer shows a 6-digit code (also as a QR code) only after checking the item. It lives in
   `order_secrets`, which only the buyer can read. The seller enters or scans it to mark the
-  handoff; after five wrong codes the order locks and waits for an admin.
+  handoff; after five wrong codes the order locks and waits for staff to take it off hold.
 - The money waits in Cirqlu's Stripe balance. The seller gets it when the buyer taps "All
   good" or when the campus's protection window (48 hours by default) ends after the handoff,
-  whichever comes first. Before that the buyer can report
-  a problem, which holds the money for an admin (Phase 4 adds the queue). A cancelled paid
+  whichever comes first. Before that the buyer can report a problem, which holds the money
+  until an admin decides the dispute in the console. A cancelled paid
   order, or one with no handoff within 7 days (24 hours after the booked time for services),
   is refunded in full automatically.
 - Sellers can sell before setting up payouts. Released money waits until their Stripe Express
@@ -355,3 +424,45 @@ Add a row to `public.fee_schedules` for it as well (buyer fee, promotion fee, pr
 - `ledger_entries` records every charge, refund and transfer, and `cashouts` every payout,
   so the books can be checked against Stripe. Card chargebacks are recorded on the order,
   whose timeline and handoff time are the evidence.
+
+## How moderation works
+
+- Staff have the role `moderator` or `admin` on their profile. Each staff action checks the
+  role and status on the profile, not the copy in the access token, so a demoted or
+  suspended staff member can't act once the change is made. What they can read follows the
+  token and ends when it next refreshes, within the hour. `moderation_actions` records every
+  staff action with who took it and why; the console shows it under Activity and on each
+  account and order.
+- Staff can read accounts, listings, reports, orders, disputes and the ledger on every
+  campus, but a chat only when someone reported it or one of its two people, or when its
+  order is disputed or on hold. Handoff codes and the orders' Stripe ids stay out of reach.
+- Students report a person, listing or message from the app, up to 20 a day. Reports wait in
+  the console's queue. Taking down the listing, removing the message or suspending the
+  person resolves the report, and the reporter is thanked and told action was taken, without
+  the details.
+- Listings are screened for prohibited items when they go live and when a live listing's
+  title or description changes: alcohol, drugs, prescription drugs, weapons, fake IDs and
+  academic dishonesty such as "write my essay". A match flags the listing for review but
+  doesn't block it, and a listing staff cleared isn't flagged again for the same words.
+- A takedown hides the listing, ends its unpaid orders and pending offers, and tells the
+  seller why. A listing with paid orders can't come down until they're refunded or finished.
+  Staff can restore a listing they took down.
+- A suspended student can still sign in, read their messages and finish paid orders, but
+  can't post, message, make offers or buy, and their listings come down until staff
+  reactivate the account. A ban also signs them out everywhere, and the token hook refuses
+  them new sessions. If a suspended or banned student deletes their account, a hash of their
+  email address is kept so it can't sign up again.
+- Only admins decide disputes: a full refund, a partial refund with the rest paid to the
+  seller, or paying the seller. The database checks the order and the amount and records the
+  decision with a note both people see. The `admin` function then refunds and pays out in
+  Stripe with idempotency keys, and the jobs function retries whatever Stripe didn't finish.
+- An order locks after five wrong handoff codes and waits until staff take it off hold.
+- Rate limits: 30 messages a minute and 1,000 a day, 30 offers an hour, 50 new chats a day,
+  50 new listings a day with 20 going live, and 5 unpaid orders at a time. Supabase Auth
+  limits sign-in codes.
+- Students can delete their account in the app once their orders in progress are finished
+  and their earnings are cashed out. Their profile becomes "Deleted user", and their shop,
+  favorites, notifications, profile photo and listing photos are deleted, as are listings
+  nobody chatted about or ordered. Their other listings are archived, so chats, orders and
+  reviews still make sense to the other people in them. The account function then deletes
+  their sign-in; if it stops partway, the jobs function finishes the deletion.

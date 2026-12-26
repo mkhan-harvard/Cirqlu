@@ -5,8 +5,9 @@ import { useCallback } from 'react';
 import { formatPrice, type OrderStatus } from '@cirqlu/shared';
 
 import { env } from '@/lib/env';
+import { AppError } from '@/lib/functions';
 
-import { PaymentsError, startCheckout } from './api';
+import { startCheckout } from './api';
 
 /** Why this build can't take payments, or null when it can. */
 export const paymentsUnavailableReason: string | null = env.stripePublishableKey
@@ -25,7 +26,7 @@ export function usePayOrder() {
 
   return useCallback(
     async (orderId: string, email: string | null): Promise<PayOutcome> => {
-      if (paymentsUnavailableReason) throw new PaymentsError(paymentsUnavailableReason, 400);
+      if (paymentsUnavailableReason) throw new AppError(paymentsUnavailableReason, 400);
       const session = await startCheckout(orderId);
       if (session.status !== 'awaiting_payment') return session.status;
 
@@ -44,13 +45,12 @@ export function usePayOrder() {
         allowsDelayedPaymentMethods: false,
         primaryButtonLabel: `Pay ${formatPrice(session.amount_cents)}`,
       });
-      if (setupError)
-        throw new PaymentsError(setupError.localizedMessage ?? setupError.message, 400);
+      if (setupError) throw new AppError(setupError.localizedMessage ?? setupError.message, 400);
 
       const { error } = await presentPaymentSheet();
       if (error) {
         if (String(error.code) === 'Canceled') return 'canceled';
-        throw new PaymentsError(error.localizedMessage ?? error.message, 402);
+        throw new AppError(error.localizedMessage ?? error.message, 402);
       }
       // Paid. Asking again records it now instead of waiting for Stripe's webhook.
       const after = await startCheckout(orderId).catch(() => null);

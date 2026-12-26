@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import type { Enums } from './db';
+import { formatMoney } from './money';
 
 export type OrderStatus = Enums<'order_status'>;
 export type DisputeReason = Enums<'dispute_reason'>;
@@ -104,9 +105,18 @@ export function parseHandoffQr(value: string): { orderId: string; code: string }
 
 /**
  * One line of an order's timeline (public.order_events), worded for whoever is looking.
+ * `data` is the event's data, which says why Cirqlu cancelled or refunded an order.
  * Null for steps that only matter to the other person.
  */
-export function orderEventLabel(event: string, isSeller: boolean): string | null {
+export function orderEventLabel(
+  event: string,
+  isSeller: boolean,
+  data: unknown = null,
+): string | null {
+  const details = (data && typeof data === 'object' ? data : {}) as {
+    reason?: unknown;
+    amount_cents?: unknown;
+  };
   switch (event) {
     case 'created':
       return 'Order placed';
@@ -115,9 +125,23 @@ export function orderEventLabel(event: string, isSeller: boolean): string | null
     case 'paid':
       return 'Paid. Cirqlu is holding the payment';
     case 'cancelled':
-      return 'Cancelled';
+      return details.reason === 'listing_removed' || details.reason === 'account_closed'
+        ? 'Cancelled by Cirqlu before payment'
+        : 'Cancelled';
     case 'refunded':
+      if (details.reason === 'dispute_refund' || details.reason === 'admin_refund') {
+        return isSeller ? 'Cirqlu refunded the buyer in full' : 'Cirqlu refunded you in full';
+      }
       return 'Cancelled after payment. Full refund';
+    case 'partial_refund': {
+      const amount =
+        typeof details.amount_cents === 'number' ? formatMoney(details.amount_cents) : 'part';
+      return isSeller
+        ? `Cirqlu refunded ${amount} of the price to the buyer`
+        : `Cirqlu refunded ${amount} of the price to you`;
+    }
+    case 'handoff_unlocked':
+      return 'Taken off hold by Cirqlu';
     case 'payment_timeout':
       return 'The hold ended before payment';
     case 'no_handoff':

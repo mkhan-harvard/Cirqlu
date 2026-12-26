@@ -17,11 +17,13 @@ jest.mock('expo-linking', () => ({ createURL: (path: string) => `cirqlu://${path
 jest.mock('@/lib/env', () => ({ env: { stripePublishableKey: 'pk_test_123' } }));
 jest.mock('../api', () => ({
   startCheckout: (orderId: string) => mockStartCheckout(orderId),
-  PaymentsError: class PaymentsError extends Error {
+}));
+jest.mock('@/lib/functions', () => ({
+  AppError: class AppError extends Error {
     status: number;
     constructor(message: string, status: number) {
       super(message);
-      this.name = 'PaymentsError';
+      this.name = 'AppError';
       this.status = status;
     }
   },

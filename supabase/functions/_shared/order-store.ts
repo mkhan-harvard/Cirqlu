@@ -98,3 +98,27 @@ export type Student = {
 
 /** Checks an access token and returns its student, or null if it isn't valid. */
 export type Authenticate = (token: string) => Promise<Student | null>;
+
+export type DisputeResolution = 'refund' | 'partial_refund' | 'release';
+
+/**
+ * Someone signed in to the admin console. Their decisions run with their own token, so
+ * the database checks their role again and records who decided.
+ */
+export type StaffMember = {
+  id: string;
+  /** From their live profile. 'user' for students, and for staff who were suspended. */
+  role: 'user' | 'moderator' | 'admin';
+  /** public.admin_resolve_dispute. refundCents is for partial refunds only. */
+  resolveDispute(
+    orderId: string,
+    resolution: DisputeResolution,
+    refundCents: number | null,
+    note: string,
+  ): Promise<OrderStatus>;
+  /** public.admin_refund_order. */
+  refundOrder(orderId: string, note: string): Promise<OrderStatus>;
+};
+
+/** Checks an access token and returns who it belongs to, or null if it isn't valid. */
+export type AuthenticateStaff = (token: string) => Promise<StaffMember | null>;

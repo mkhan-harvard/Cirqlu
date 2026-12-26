@@ -13,6 +13,7 @@ import {
 } from '@cirqlu/shared';
 
 import { PhotoCarousel } from '@/components/listings/photo-carousel';
+import { AccountNotice } from '@/components/safety/account-notice';
 import { ReportSheet } from '@/components/safety/report-sheet';
 import {
   Avatar,
@@ -26,6 +27,7 @@ import {
   Notice,
   Text,
 } from '@/components/ui';
+import { useSuspension } from '@/features/account/queries';
 import { useStartConversation } from '@/features/chat/queries';
 import type { ListingDetail } from '@/features/listings/api';
 import {
@@ -228,6 +230,23 @@ function StatusNotice({ listing, isOwner }: { listing: ListingDetail; isOwner: b
       );
     case 'reserved':
       return <Notice tone="warning" title="Reserved" body="Someone is buying this right now." />;
+    case 'removed':
+      // Only the seller (and Cirqlu staff) can open a listing that was taken down.
+      return listing.removal_kind === 'account' ? (
+        <Notice
+          tone="warning"
+          title="Hidden"
+          icon="lock"
+          body="Classmates can't see your listings while your account is suspended. They come back if Cirqlu lifts it."
+        />
+      ) : (
+        <Notice
+          tone="danger"
+          title="Taken down by Cirqlu"
+          icon="flag"
+          body={`${listing.removed_reason ?? 'It broke the community guidelines.'} If you think this is a mistake, contact Cirqlu support from the Me tab.`}
+        />
+      );
     case 'sold':
       return (
         <Notice
@@ -319,6 +338,7 @@ function BuyerActions({ listing }: { listing: ListingDetail }) {
   const [opening, setOpening] = useState<'chat' | 'offer' | 'buy' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const isSaved = saved.data ?? false;
+  const suspended = useSuspension() !== null;
   const firstName = listing.seller?.display_name.split(' ')[0] ?? 'seller';
   const service = listing.kind === 'service';
   // An order of mine for this listing that's still going (it may be what reserved it).
@@ -352,6 +372,7 @@ function BuyerActions({ listing }: { listing: ListingDetail }) {
       )
     );
   }
+  if (suspended) return orderButton ?? <AccountNotice action="message, buy or make offers" />;
 
   // Opens the chat with the seller (made the first time), with the offer form if asked.
   const openChat = async (withOffer: boolean) => {
@@ -571,7 +592,9 @@ function OwnerActions({ listing }: { listing: ListingDetail }) {
         <Text variant="caption" color="textSecondary" align="center">
           {listing.status === 'sold'
             ? 'Sold listings stay on your profile.'
-            : 'An order is in progress.'}
+            : listing.status === 'removed'
+              ? "Listings Cirqlu took down can't be changed."
+              : 'An order is in progress.'}
         </Text>
       )}
     </>

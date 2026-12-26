@@ -2,7 +2,9 @@ import { useCallback } from 'react';
 
 import type { OrderStatus } from '@cirqlu/shared';
 
-import { PaymentsError, startCheckout } from './api';
+import { AppError } from '@/lib/functions';
+
+import { startCheckout } from './api';
 
 /** Why this build can't take payments: Stripe's PaymentSheet is a native SDK. */
 export const paymentsUnavailableReason: string | null =
@@ -19,6 +21,6 @@ export function usePayOrder() {
   return useCallback(async (orderId: string, _email: string | null): Promise<PayOutcome> => {
     const session = await startCheckout(orderId);
     if (session.status !== 'awaiting_payment') return session.status;
-    throw new PaymentsError(paymentsUnavailableReason ?? '', 400);
+    throw new AppError(paymentsUnavailableReason ?? '', 400);
   }, []);
 }

@@ -14,6 +14,7 @@ import {
   createOrder,
   fetchCashouts,
   fetchConversationOrder,
+  fetchDisputeDecision,
   fetchEarnings,
   fetchHandoffCode,
   fetchMeetupSpots,
@@ -34,6 +35,7 @@ export const orderKeys = {
   detail: (id: string) => ['orders', 'detail', id] as const,
   events: (id: string) => ['orders', 'events', id] as const,
   code: (id: string) => ['orders', 'code', id] as const,
+  decision: (id: string) => ['orders', 'decision', id] as const,
   conversation: (id: string) => ['orders', 'conversation', id] as const,
   quote: (listingId: string) => ['orders', 'quote', listingId] as const,
   spots: (userId: string | undefined) => ['orders', 'spots', userId] as const,
@@ -79,6 +81,15 @@ export function useOrderEvents(orderId: string | undefined) {
 }
 
 /** The buyer's handoff code, once they've paid. */
+/** Loaded once Cirqlu has decided the reported problem. */
+export function useDisputeDecision(orderId: string | undefined, decided: boolean) {
+  return useQuery({
+    queryKey: orderKeys.decision(orderId ?? ''),
+    enabled: !!orderId && decided,
+    queryFn: () => fetchDisputeDecision(orderId!),
+  });
+}
+
 export function useHandoffCode(orderId: string | undefined, enabled: boolean) {
   return useQuery({
     queryKey: orderKeys.code(orderId ?? ''),
@@ -146,6 +157,7 @@ export function refreshOrder(
     void queryClient.invalidateQueries({ queryKey: orderKeys.detail(order.id) });
     void queryClient.invalidateQueries({ queryKey: orderKeys.events(order.id) });
     void queryClient.invalidateQueries({ queryKey: orderKeys.code(order.id) });
+    void queryClient.invalidateQueries({ queryKey: orderKeys.decision(order.id) });
     if (order.conversation_id) {
       void queryClient.invalidateQueries({
         queryKey: orderKeys.conversation(order.conversation_id),

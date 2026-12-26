@@ -4,6 +4,7 @@ import { useCallback, useEffect } from 'react';
 import type { ColorValue } from 'react-native';
 
 import { Icon, type IconName } from '@/components/ui';
+import { useAccountLive } from '@/features/account/queries';
 import { useInboxLive, useUnreadCounts } from '@/features/chat/queries';
 import {
   configurePushHandling,
@@ -25,9 +26,11 @@ export default function TabsLayout() {
   const unread = useUnreadCounts();
   const unreadChats = unread.data?.conversations ?? 0;
 
-  // While signed in: keep the inbox and badges live, register this phone for pushes if
-  // the person already allowed them (the Inbox asks), and open what a tapped push is about.
+  // While signed in: keep the inbox, badges and account status live, register this phone
+  // for pushes if the person already allowed them (the Inbox asks), and open what a tapped
+  // push is about.
   useInboxLive();
+  useAccountLive();
   useEffect(() => {
     configurePushHandling();
     void registerForPush().catch(() => undefined);

@@ -1,6 +1,6 @@
 import type { Database, DisputeReason, OrderStatus, Tables } from '@cirqlu/shared';
 
-import { env } from '@/lib/env';
+import { callFunction } from '@/lib/functions';
 import { supabase } from '@/lib/supabase';
 
 type OrderRow = Database['public']['Functions']['my_orders']['Returns'][number];
@@ -38,6 +38,12 @@ export type Order = Omit<OrderRow, NullableOrderColumn> & {
 export type OrderEvent = Pick<
   Tables<'order_events'>,
   'id' | 'event' | 'actor_id' | 'data' | 'created_at'
+>;
+
+/** Cirqlu's decision on a problem the buyer reported. Both people see it on the order. */
+export type DisputeDecision = Pick<
+  Tables<'disputes'>,
+  'resolution' | 'resolution_note' | 'resolved_at'
 >;
 
 export type MeetupSpot = Pick<Tables<'meetup_spots'>, 'id' | 'name' | 'description'>;
@@ -104,6 +110,18 @@ export async function fetchOrderEvents(orderId: string): Promise<OrderEvent[]> {
     .eq('order_id', orderId)
     .order('created_at')
     .order('id');
+  if (error) throw error;
+  return data;
+}
+
+/** Cirqlu's decision on the order's reported problem, or null while it's still open. */
+export async function fetchDisputeDecision(orderId: string): Promise<DisputeDecision | null> {
+  const { data, error } = await supabase
+    .from('disputes')
+    .select('resolution, resolution_note, resolved_at')
+    .eq('order_id', orderId)
+    .eq('status', 'resolved')
+    .maybeSingle();
   if (error) throw error;
   return data;
 }
@@ -215,35 +233,8 @@ export async function submitReview(orderId: string, rating: number, body: string
 
 // The payments function (anything that talks to Stripe) ---------------------------------
 
-/** An error the payments function wrote for students. friendlyError shows its message. */
-export class PaymentsError extends Error {
-  readonly status: number;
-
-  constructor(message: string, status: number) {
-    super(message);
-    this.name = 'PaymentsError';
-    this.status = status;
-  }
-}
-
-async function callPayments<T>(path: string, body: object = {}): Promise<T> {
-  const { data } = await supabase.auth.getSession();
-  const token = data.session?.access_token;
-  if (!token) throw new PaymentsError('Sign in again to continue.', 401);
-  const response = await fetch(`${env.functionsUrl}/payments/${path}`, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${token}`,
-      apikey: env.supabaseKey,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify(body),
-  });
-  const json = (await response.json().catch(() => null)) as (T & { error?: string }) | null;
-  if (!response.ok || !json) {
-    throw new PaymentsError(json?.error ?? 'Something went wrong. Try again.', response.status);
-  }
-  return json;
+function callPayments<T>(path: string, body: object = {}): Promise<T> {
+  return callFunction<T>('payments', path, body);
 }
 
 export type CheckoutSession =

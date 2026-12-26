@@ -2,7 +2,13 @@ import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 
-import { DISPUTE_REASON_LABELS, formatMeetupTime, formatMoney } from '@cirqlu/shared';
+import {
+  DISPUTE_REASON_LABELS,
+  DISPUTE_RESOLUTION_LABELS,
+  formatMeetupTime,
+  formatMoney,
+  type DisputeResolution,
+} from '@cirqlu/shared';
 
 import { CodeEntry } from '@/components/orders/code-entry';
 import { DisputeSheet } from '@/components/orders/dispute-sheet';
@@ -30,6 +36,7 @@ import {
   useCancelOrder,
   useConfirmHandoff,
   useConfirmReceived,
+  useDisputeDecision,
   useEarnings,
   useHandoffCode,
   useOpenDispute,
@@ -63,6 +70,7 @@ function OrderView({ order }: { order: Order }) {
 
   const events = useOrderEvents(order.id);
   const code = useHandoffCode(order.id, isBuyer && order.status === 'paid');
+  const decision = useDisputeDecision(order.id, order.dispute_status === 'resolved').data;
   // A seller with money on the way who can't be paid yet is asked to set up payouts now,
   // so the money doesn't wait for them after the handoff.
   const moneyComing = order.status === 'paid' || order.status === 'handed_off';
@@ -215,6 +223,18 @@ function OrderView({ order }: { order: Order }) {
             Reported problem
           </Text>
           <Text variant="bodyStrong">{DISPUTE_REASON_LABELS[order.dispute_reason]}</Text>
+        </Card>
+      ) : null}
+
+      {decision?.resolution ? (
+        <Card testID="dispute-decision">
+          <Text variant="caption" color="textSecondary">
+            Cirqlu's decision
+          </Text>
+          <Text variant="bodyStrong">
+            {DISPUTE_RESOLUTION_LABELS[decision.resolution as DisputeResolution]}
+          </Text>
+          {decision.resolution_note ? <Text>{decision.resolution_note}</Text> : null}
         </Card>
       ) : null}
 

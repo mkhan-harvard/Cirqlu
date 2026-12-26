@@ -1,13 +1,15 @@
 /**
- * Runs the payments, stripe-webhook and jobs functions on Node against the local Supabase
- * stack, with a Stripe that lives in memory (_shared/fake-stripe.ts). It's for local
- * development of the web build and for the app's end-to-end tests, where Supabase's edge
- * runtime and Stripe aren't available. It never takes real payments, and it's not deployed.
+ * Runs the payments, stripe-webhook, jobs, admin and account functions on Node against the
+ * local Supabase stack, with a Stripe that lives in memory (_shared/fake-stripe.ts). It's
+ * for local development of the web build and the admin console, and for their end-to-end
+ * tests, where Supabase's edge runtime and Stripe aren't available. It never takes real
+ * payments, and it's not deployed.
  *
  *   pnpm --filter @cirqlu/functions dev     (local Supabase must be running)
  *
- * The functions are at http://127.0.0.1:54329/functions/v1/{payments,stripe-webhook,jobs},
- * like on Supabase. The app finds them through EXPO_PUBLIC_FUNCTIONS_URL. Routes under
+ * The functions are at http://127.0.0.1:54329/functions/v1/<name>, like on Supabase. The
+ * app and the console find them through EXPO_PUBLIC_FUNCTIONS_URL and
+ * NEXT_PUBLIC_FUNCTIONS_URL. Routes under
  * /__fake-stripe act out what happens on Stripe's side:
  *
  *   POST /__fake-stripe/pay-order/:orderId   the buyer pays for an order in PaymentSheet
@@ -16,6 +18,8 @@
  *   POST /__fake-stripe/run-jobs             the scheduled job runs now
  *
  * Each sends the webhook Stripe would, signed, through the real stripe-webhook function.
+ * GET /__fake-stripe/order/:orderId shows what Stripe did for an order: its refunds and
+ * the transfers from its charge, so tests can check the money moved.
  */
 import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
@@ -25,8 +29,15 @@ import { fileURLToPath } from 'node:url';
 import { createClient } from '@supabase/supabase-js';
 import { Hono } from 'hono';
 
+import { createAccountApp } from './account/app.ts';
+import { createAdminApp } from './admin/app.ts';
 import { createFakeStripe, type SignedEvent } from './_shared/fake-stripe.ts';
-import { supabaseAuthenticate, supabaseOrderStore } from './_shared/supabase-order-store.ts';
+import { supabaseAccountStore } from './_shared/supabase-account-store.ts';
+import {
+  supabaseAuthenticate,
+  supabaseAuthenticateStaff,
+  supabaseOrderStore,
+} from './_shared/supabase-order-store.ts';
 import { createJobsApp } from './jobs/app.ts';
 import { createPaymentsApp } from './payments/app.ts';
 import { createWebhookApp } from './stripe-webhook/app.ts';
@@ -74,20 +85,28 @@ const admin = createClient(supabase.url, supabase.secretKey, {
   auth: { persistSession: false, autoRefreshToken: false },
 });
 const store = supabaseOrderStore(admin);
+const accounts = supabaseAccountStore(admin);
 // New secrets each start: only this process signs and checks its webhooks and jobs.
 const webhookSecret = `whsec_dev_${randomBytes(16).toString('hex')}`;
 const jobsSecret = randomBytes(24).toString('hex');
 const stripe = createFakeStripe({ webhookSecret, connectUrl: `${ORIGIN}/__fake-stripe/connect` });
 
+const authenticate = supabaseAuthenticate(supabase.url, supabase.publishableKey);
 const payments = createPaymentsApp({
   stripe,
   store,
-  authenticate: supabaseAuthenticate(supabase.url, supabase.publishableKey),
+  authenticate,
   publicUrl: `${ORIGIN}/functions/v1/payments`,
   appUrl: APP_URL,
 });
 const webhook = createWebhookApp({ stripe, store });
-const jobs = createJobsApp({ secret: jobsSecret, stripe, store });
+const jobs = createJobsApp({ secret: jobsSecret, stripe, store, accounts });
+const adminFunction = createAdminApp({
+  stripe,
+  store,
+  authenticate: supabaseAuthenticateStaff(supabase.url, supabase.publishableKey),
+});
+const account = createAccountApp({ accounts, authenticate });
 
 /** Sends a webhook the way Stripe does: signed, to the stripe-webhook function. */
 async function deliver(event: SignedEvent): Promise<unknown> {
@@ -161,6 +180,28 @@ fake.post('/settle-payouts', async (c) => {
 
 fake.post('/run-jobs', async (c) => c.json(await runJobs()));
 
+fake.get('/order/:orderId', async (c) => {
+  const { data, error } = await admin
+    .from('orders')
+    .select('stripe_payment_intent_id, stripe_charge_id')
+    .eq('id', c.req.param('orderId'))
+    .maybeSingle();
+  if (error) throw error;
+  if (!data) return c.json({ error: 'Order not found.' }, 404);
+  return c.json({
+    refunds: stripe.refunds
+      .filter((refund) => refund.paymentIntentId === data.stripe_payment_intent_id)
+      .map((refund) => ({ id: refund.id, amount_cents: refund.amountCents })),
+    transfers: stripe.transfers
+      .filter((transfer) => transfer.sourceChargeId === data.stripe_charge_id)
+      .map((transfer) => ({
+        id: transfer.id,
+        destination: transfer.destination,
+        amount_cents: transfer.amountCents,
+      })),
+  });
+});
+
 // HTTP ----------------------------------------------------------------------------------
 
 /** The app that answers a path, with the path it expects. */
@@ -174,6 +215,8 @@ function route(
   if (top === 'payments') return { app: payments, path };
   if (top === 'stripe-webhook') return { app: webhook, path };
   if (top === 'jobs') return { app: jobs, path };
+  if (top === 'admin') return { app: adminFunction, path };
+  if (top === 'account') return { app: account, path };
   if (top === '__fake-stripe') return { app: fake, path };
   return null;
 }
@@ -220,7 +263,7 @@ createServer((incoming, outgoing) => {
     outgoing.end();
   });
 }).listen(PORT, HOST, () => {
-  console.log(`Payment functions with a fake Stripe at ${ORIGIN}/functions/v1`);
+  console.log(`Edge Functions with a fake Stripe at ${ORIGIN}/functions/v1`);
   console.log(`Supabase: ${supabase.url}. Stripe's onboarding returns to ${APP_URL}`);
 });
 

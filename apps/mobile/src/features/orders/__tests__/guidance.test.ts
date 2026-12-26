@@ -99,4 +99,49 @@ describe('orderGuidance', () => {
       body: '$25.00 is in your earnings.',
     });
   });
+
+  it('explains a partial refund after a reported problem to both people', () => {
+    const decided = {
+      status: 'released' as const,
+      refund_cents: 1000,
+      seller_payout_cents: 1500,
+    };
+    expect(orderGuidance(testOrder({ ...decided, is_seller: true }))).toEqual({
+      tone: 'success',
+      title: 'You got paid',
+      body: '$15.00 is in your earnings. After looking into the problem, Cirqlu refunded $10.00 of the price to Sam.',
+    });
+    const buyer = orderGuidance(testOrder(decided));
+    expect(buyer).toEqual({
+      tone: 'info',
+      title: 'Partly refunded',
+      body: 'After looking into the problem, Cirqlu refunded $10.00 to your card and paid Sam the rest.',
+    });
+    expect(
+      orderGuidance(testOrder({ ...decided, refund_issued_at: '2026-12-02T00:00:00.000Z' })).body,
+    ).toMatch(/paid Sam the rest\. Refunds take 5 to 10 business days/);
+  });
+
+  it('explains orders Cirqlu closed', () => {
+    expect(
+      orderGuidance(testOrder({ status: 'cancelled', cancel_reason: 'listing_removed' })).body,
+    ).toBe(
+      'Cirqlu took the listing down, so the order was cancelled before payment. No money changed hands.',
+    );
+    expect(
+      orderGuidance(
+        testOrder({ status: 'cancelled', cancel_reason: 'account_closed', is_seller: true }),
+      ).body,
+    ).toMatch(/^An account on this order was closed/);
+
+    const refunded = {
+      status: 'refunded' as const,
+      cancel_reason: 'admin_refund',
+      refund_cents: 2724,
+    };
+    expect(orderGuidance(testOrder(refunded)).body).toBe('Cirqlu refunded $27.24 to your card.');
+    expect(orderGuidance(testOrder({ ...refunded, is_seller: true })).body).toBe(
+      'Cirqlu refunded Sam in full. Contact Cirqlu support if you have questions.',
+    );
+  });
 });

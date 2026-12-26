@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 
+import { type AccountStore, finishUnfinishedDeletions } from '../_shared/accounts.ts';
 import { json } from '../_shared/http.ts';
 import type { OrderStore } from '../_shared/order-store.ts';
 import { bearerToken, secretsMatch } from '../_shared/secrets.ts';
@@ -11,13 +12,15 @@ export type JobsDeps = {
   secret: string;
   stripe: StripeGateway;
   store: OrderStore;
+  accounts: AccountStore;
 };
 
 /**
  * POST /jobs, every 5 minutes from pg_cron. Ends unpaid holds, refunds paid orders whose
  * handoff never happened, releases orders past the protection window, then does the
  * Stripe work that's due: cancel payments, refund, pay sellers, and retry cash outs
- * Stripe never answered. Everything it does is safe to repeat.
+ * Stripe never answered. Last, it finishes account deletions that stopped halfway.
+ * Everything it does is safe to repeat.
  */
 export function createJobsApp(deps: JobsDeps) {
   const app = new Hono().basePath('/jobs');
@@ -33,7 +36,8 @@ export function createJobsApp(deps: JobsDeps) {
     }
     const orders = await runStripeActions(await deps.store.advanceOrders(), deps);
     const cashouts = await retryStaleCashouts(deps);
-    return json({ orders, cashouts });
+    const accounts = await finishUnfinishedDeletions(deps.accounts);
+    return json({ orders, cashouts, accounts });
   });
 
   app.all('*', () => json({ error: 'Not found' }, 404));

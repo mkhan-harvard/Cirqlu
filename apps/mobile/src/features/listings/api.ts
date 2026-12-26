@@ -89,7 +89,7 @@ export async function fetchListingPage(
 }
 
 const DETAIL_COLUMNS =
-  'id, kind, title, description, price_cents, price_unit, condition, quantity, negotiable, duration_minutes, location_note, status, category_id, seller_id, shop_id, photo_count, favorites_count, published_at, bumped_at, sold_at, created_at, media:listing_media(id, path, thumb_path, width, height, position), seller:profiles!listings_seller_id_fkey(id, display_name, username, avatar_path, grad_year), shop:shops(id, name, slug, logo_path), category:categories(id, slug, name, icon)';
+  'id, kind, title, description, price_cents, price_unit, condition, quantity, negotiable, duration_minutes, location_note, status, removed_reason, removal_kind, category_id, seller_id, shop_id, photo_count, favorites_count, published_at, bumped_at, sold_at, created_at, media:listing_media(id, path, thumb_path, width, height, position), seller:profiles!listings_seller_id_fkey(id, display_name, username, avatar_path, grad_year), shop:shops(id, name, slug, logo_path), category:categories(id, slug, name, icon)';
 
 export async function fetchListing(id: string) {
   const { data, error } = await supabase
@@ -111,7 +111,8 @@ export const MY_LISTINGS_TABS: Record<MyListingsTab, ListingStatus[]> = {
   active: ['active', 'reserved'],
   draft: ['draft'],
   sold: ['sold'],
-  archived: ['archived'],
+  // Listings Cirqlu took down show here too, with a badge, so the seller can see why.
+  archived: ['archived', 'removed'],
 };
 
 export async function fetchMyListings(userId: string, tab: MyListingsTab) {

@@ -17,15 +17,25 @@ export function runId(): string {
   return Math.random().toString(36).slice(2, 8);
 }
 
-/** Waits for the sign-in code Supabase emailed to `to` (via the local mail catcher). */
-async function waitForCode(to: string): Promise<string> {
+/** The newest email sent to `to`, if any (from the local mail catcher). */
+export async function latestEmailId(to: string): Promise<string | null> {
+  const search = await fetch(`${MAILPIT}/api/v1/search?query=${encodeURIComponent(`to:"${to}"`)}`);
+  const { messages } = (await search.json()) as { messages?: { ID: string }[] };
+  return messages?.[0]?.ID ?? null;
+}
+
+/**
+ * Waits for the sign-in code Supabase emailed to `to`. With `after`, only an email newer
+ * than that one counts, so an earlier code isn't used again.
+ */
+export async function waitForCode(to: string, after: string | null = null): Promise<string> {
   for (let attempt = 0; attempt < 60; attempt++) {
     const search = await fetch(
       `${MAILPIT}/api/v1/search?query=${encodeURIComponent(`to:"${to}"`)}`,
     );
     const { messages } = (await search.json()) as { messages?: { ID: string }[] };
     const latest = messages?.[0];
-    if (latest) {
+    if (latest && latest.ID !== after) {
       const message = (await (await fetch(`${MAILPIT}/api/v1/message/${latest.ID}`)).json()) as {
         Text: string;
         HTML: string;

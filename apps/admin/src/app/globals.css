@@ -1,0 +1,18 @@
+@import 'tailwindcss';
+
+/* Cirqlu's violet, from the app's theme (apps/mobile/src/theme/tokens.ts). */
+@theme {
+  --color-brand-50: #f3f0ff;
+  --color-brand-100: #e6e0ff;
+  --color-brand-300: #af99ff;
+  --color-brand-500: #6e45ff;
+  --color-brand-600: #5b32f0;
+  --color-brand-700: #4a25cc;
+  --color-brand-900: #21114f;
+  --font-sans:
+    ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+}
+
+:root {
+  color-scheme: light;
+}

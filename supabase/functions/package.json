@@ -10,8 +10,11 @@
     "./payments": "./payments/app.ts",
     "./stripe-webhook": "./stripe-webhook/app.ts",
     "./jobs": "./jobs/app.ts",
+    "./admin": "./admin/app.ts",
+    "./account": "./account/app.ts",
     "./fake-stripe": "./_shared/fake-stripe.ts",
-    "./supabase-order-store": "./_shared/supabase-order-store.ts"
+    "./supabase-order-store": "./_shared/supabase-order-store.ts",
+    "./supabase-account-store": "./_shared/supabase-account-store.ts"
   },
   "scripts": {
     "dev": "node dev-server.ts",

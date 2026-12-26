@@ -11,6 +11,7 @@ import { MessageBubble, SystemNotice } from '@/components/chat/message-bubble';
 import { OfferCard, type OfferListing } from '@/components/chat/offer-card';
 import { OfferSheet, type OfferSheetMode } from '@/components/chat/offer-sheet';
 import { OrderBanner } from '@/components/orders/order-banner';
+import { AccountNotice } from '@/components/safety/account-notice';
 import { ReportSheet } from '@/components/safety/report-sheet';
 import {
   ActionMenu,
@@ -24,6 +25,7 @@ import {
   Text,
   type MenuAction,
 } from '@/components/ui';
+import { useSuspension } from '@/features/account/queries';
 import { setActiveConversation } from '@/features/chat/active';
 import type { ChatMessage, ConversationSummary, Offer } from '@/features/chat/api';
 import { flattenMessages, lastSeenMessageId, pendingOffer } from '@/features/chat/cache';
@@ -96,6 +98,8 @@ function Chat({
   const setBlocked = useSetBlocked();
   const haveBlocked = useHaveBlocked(conversation.other_user_id);
   const order = useConversationOrder(conversation.id).data;
+  // A suspended student can read the chat and finish a paid order, but not negotiate.
+  const suspended = useSuspension() !== null;
 
   const [menuOpen, setMenuOpen] = useState(false);
   const [reportTarget, setReportTarget] = useState<ReportTarget | null>(null);
@@ -124,6 +128,7 @@ function Chat({
   const canOffer =
     !conversation.is_seller &&
     !conversation.is_blocked &&
+    !suspended &&
     conversation.listing_status === 'active' &&
     offers.isSuccess &&
     !waiting;
@@ -300,7 +305,7 @@ function Chat({
           listing={listing}
           mine={offer.created_by === me}
           otherName={otherFirstName}
-          busy={respond.isPending || conversation.is_blocked}
+          busy={respond.isPending || conversation.is_blocked || suspended}
           now={now}
           onAccept={(time) => accept(offer, time)}
           onCounter={() => setSheet({ type: 'counter', offer })}
@@ -459,6 +464,8 @@ function Chat({
               ) : (
                 <Notice icon="block" body="You can't reply to this conversation." />
               )
+            ) : suspended ? (
+              <AccountNotice action="send messages" />
             ) : (
               <>
                 {canOffer ? (

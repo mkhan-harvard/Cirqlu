@@ -237,6 +237,7 @@ export type Database = {
           order_id: string;
           reason: Database['public']['Enums']['dispute_reason'];
           resolution: string | null;
+          resolution_note: string | null;
           resolved_at: string | null;
           resolved_by: string | null;
           status: string;
@@ -250,6 +251,7 @@ export type Database = {
           order_id: string;
           reason: Database['public']['Enums']['dispute_reason'];
           resolution?: string | null;
+          resolution_note?: string | null;
           resolved_at?: string | null;
           resolved_by?: string | null;
           status?: string;
@@ -262,6 +264,7 @@ export type Database = {
           order_id?: string;
           reason?: Database['public']['Enums']['dispute_reason'];
           resolution?: string | null;
+          resolution_note?: string | null;
           resolved_at?: string | null;
           resolved_by?: string | null;
           status?: string;
@@ -412,6 +415,68 @@ export type Database = {
           },
         ];
       };
+      listing_flags: {
+        Row: {
+          campus_id: string;
+          categories: string[];
+          created_at: string;
+          id: string;
+          listing_id: string;
+          matches: string[];
+          reviewed_at: string | null;
+          reviewed_by: string | null;
+          status: string;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          campus_id: string;
+          categories: string[];
+          created_at?: string;
+          id?: string;
+          listing_id: string;
+          matches: string[];
+          reviewed_at?: string | null;
+          reviewed_by?: string | null;
+          status?: string;
+          updated_at?: string;
+        };
+        Update: {
+          campus_id?: string;
+          categories?: string[];
+          created_at?: string;
+          id?: string;
+          listing_id?: string;
+          matches?: string[];
+          reviewed_at?: string | null;
+          reviewed_by?: string | null;
+          status?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'listing_flags_campus_id_fkey';
+            columns: ['campus_id'];
+            isOneToOne: false;
+            referencedRelation: 'campuses';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'listing_flags_listing_id_fkey';
+            columns: ['listing_id'];
+            isOneToOne: false;
+            referencedRelation: 'listings';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'listing_flags_reviewed_by_fkey';
+            columns: ['reviewed_by'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       listing_media: {
         Row: {
           created_at: string;
@@ -474,11 +539,15 @@ export type Database = {
           price_unit: Database['public']['Enums']['price_unit'];
           published_at: string | null;
           quantity: number;
+          removal_kind: string | null;
+          removed_at: string | null;
+          removed_reason: string | null;
           search: unknown;
           seller_id: string;
           shop_id: string | null;
           sold_at: string | null;
           status: Database['public']['Enums']['listing_status'];
+          status_before_removal: Database['public']['Enums']['listing_status'] | null;
           title: string;
           updated_at: string;
         };
@@ -502,11 +571,15 @@ export type Database = {
           price_unit?: Database['public']['Enums']['price_unit'];
           published_at?: string | null;
           quantity?: number;
+          removal_kind?: string | null;
+          removed_at?: string | null;
+          removed_reason?: string | null;
           search?: unknown;
           seller_id?: string;
           shop_id?: string | null;
           sold_at?: string | null;
           status?: Database['public']['Enums']['listing_status'];
+          status_before_removal?: Database['public']['Enums']['listing_status'] | null;
           title: string;
           updated_at?: string;
         };
@@ -529,11 +602,15 @@ export type Database = {
           price_unit?: Database['public']['Enums']['price_unit'];
           published_at?: string | null;
           quantity?: number;
+          removal_kind?: string | null;
+          removed_at?: string | null;
+          removed_reason?: string | null;
           search?: unknown;
           seller_id?: string;
           shop_id?: string | null;
           sold_at?: string | null;
           status?: Database['public']['Enums']['listing_status'];
+          status_before_removal?: Database['public']['Enums']['listing_status'] | null;
           title?: string;
           updated_at?: string;
         };
@@ -675,6 +752,102 @@ export type Database = {
           {
             foreignKeyName: 'messages_sender_id_fkey';
             columns: ['sender_id'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      moderation_actions: {
+        Row: {
+          action: string;
+          actor_id: string | null;
+          campus_id: string | null;
+          created_at: string;
+          data: NonNullable<Json>;
+          id: number;
+          listing_id: string | null;
+          message_id: string | null;
+          order_id: string | null;
+          reason: string | null;
+          report_id: string | null;
+          target_user_id: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          action: string;
+          actor_id?: string | null;
+          campus_id?: string | null;
+          created_at?: string;
+          data?: NonNullable<Json>;
+          id?: never;
+          listing_id?: string | null;
+          message_id?: string | null;
+          order_id?: string | null;
+          reason?: string | null;
+          report_id?: string | null;
+          target_user_id?: string | null;
+        };
+        Update: {
+          action?: string;
+          actor_id?: string | null;
+          campus_id?: string | null;
+          created_at?: string;
+          data?: NonNullable<Json>;
+          id?: never;
+          listing_id?: string | null;
+          message_id?: string | null;
+          order_id?: string | null;
+          reason?: string | null;
+          report_id?: string | null;
+          target_user_id?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'moderation_actions_actor_id_fkey';
+            columns: ['actor_id'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'moderation_actions_campus_id_fkey';
+            columns: ['campus_id'];
+            isOneToOne: false;
+            referencedRelation: 'campuses';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'moderation_actions_listing_id_fkey';
+            columns: ['listing_id'];
+            isOneToOne: false;
+            referencedRelation: 'listings';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'moderation_actions_message_id_fkey';
+            columns: ['message_id'];
+            isOneToOne: false;
+            referencedRelation: 'messages';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'moderation_actions_order_id_fkey';
+            columns: ['order_id'];
+            isOneToOne: false;
+            referencedRelation: 'orders';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'moderation_actions_report_id_fkey';
+            columns: ['report_id'];
+            isOneToOne: false;
+            referencedRelation: 'reports';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'moderation_actions_target_user_id_fkey';
+            columns: ['target_user_id'];
             isOneToOne: false;
             referencedRelation: 'profiles';
             referencedColumns: ['id'];
@@ -919,6 +1092,7 @@ export type Database = {
           scheduled_at: string | null;
           seller_id: string;
           seller_payout_cents: number | null;
+          seller_refund_cents: number;
           status: Database['public']['Enums']['order_status'];
           stripe_charge_id: string | null;
           stripe_payment_intent_id: string | null;
@@ -962,6 +1136,7 @@ export type Database = {
           scheduled_at?: string | null;
           seller_id: string;
           seller_payout_cents?: never;
+          seller_refund_cents?: number;
           status?: Database['public']['Enums']['order_status'];
           stripe_charge_id?: string | null;
           stripe_payment_intent_id?: string | null;
@@ -1004,6 +1179,7 @@ export type Database = {
           scheduled_at?: string | null;
           seller_id?: string;
           seller_payout_cents?: never;
+          seller_refund_cents?: number;
           status?: Database['public']['Enums']['order_status'];
           stripe_charge_id?: string | null;
           stripe_payment_intent_id?: string | null;
@@ -1072,6 +1248,7 @@ export type Database = {
           bio: string | null;
           campus_id: string | null;
           created_at: string;
+          deleted_at: string | null;
           display_name: string;
           grad_year: number | null;
           id: string;
@@ -1090,6 +1267,7 @@ export type Database = {
           bio?: string | null;
           campus_id?: string | null;
           created_at?: string;
+          deleted_at?: string | null;
           display_name: string;
           grad_year?: number | null;
           id: string;
@@ -1107,6 +1285,7 @@ export type Database = {
           bio?: string | null;
           campus_id?: string | null;
           created_at?: string;
+          deleted_at?: string | null;
           display_name?: string;
           grad_year?: number | null;
           id?: string;
@@ -1128,6 +1307,31 @@ export type Database = {
             referencedColumns: ['id'];
           },
         ];
+      };
+      prohibited_terms: {
+        Row: {
+          category: string;
+          created_at: string;
+          id: string;
+          is_active: boolean;
+          pattern: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          category: string;
+          created_at?: string;
+          id?: string;
+          is_active?: boolean;
+          pattern: string;
+        };
+        Update: {
+          category?: string;
+          created_at?: string;
+          id?: string;
+          is_active?: boolean;
+          pattern?: string;
+        };
+        Relationships: [];
       };
       push_tokens: {
         Row: {
@@ -1174,6 +1378,9 @@ export type Database = {
           reason: Database['public']['Enums']['report_reason'];
           reported_user_id: string | null;
           reporter_id: string;
+          resolution_note: string | null;
+          resolved_at: string | null;
+          resolved_by: string | null;
           status: Database['public']['Enums']['report_status'];
           updated_at: string;
         };
@@ -1189,6 +1396,9 @@ export type Database = {
           reason: Database['public']['Enums']['report_reason'];
           reported_user_id?: string | null;
           reporter_id: string;
+          resolution_note?: string | null;
+          resolved_at?: string | null;
+          resolved_by?: string | null;
           status?: Database['public']['Enums']['report_status'];
           updated_at?: string;
         };
@@ -1203,6 +1413,9 @@ export type Database = {
           reason?: Database['public']['Enums']['report_reason'];
           reported_user_id?: string | null;
           reporter_id?: string;
+          resolution_note?: string | null;
+          resolved_at?: string | null;
+          resolved_by?: string | null;
           status?: Database['public']['Enums']['report_status'];
           updated_at?: string;
         };
@@ -1245,6 +1458,13 @@ export type Database = {
           {
             foreignKeyName: 'reports_reporter_id_fkey';
             columns: ['reporter_id'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'reports_resolved_by_fkey';
+            columns: ['resolved_by'];
             isOneToOne: false;
             referencedRelation: 'profiles';
             referencedColumns: ['id'];
@@ -1499,6 +1719,41 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
+      account_deletion_blockers: { Args: Record<PropertyKey, never>; Returns: string[] };
+      admin_refund_order: {
+        Args: { p_note?: string; p_order_id: string };
+        Returns: Database['public']['Enums']['order_status'];
+      };
+      admin_resolve_dispute: {
+        Args: {
+          p_note?: string;
+          p_order_id: string;
+          p_refund_cents?: number;
+          p_resolution: string;
+        };
+        Returns: Database['public']['Enums']['order_status'];
+      };
+      admin_save_campus: {
+        Args: {
+          p_campus_id: string;
+          p_email_domains: string[];
+          p_is_active: boolean;
+          p_name: string;
+          p_slug: string;
+          p_timezone: string;
+        };
+        Returns: string;
+      };
+      admin_set_fees: {
+        Args: {
+          p_buyer_fee_bps: number;
+          p_buyer_fee_fixed_cents: number;
+          p_campus_id: string;
+          p_promo_fee_bps: number;
+          p_protection_hours: number;
+        };
+        Returns: string;
+      };
       advance_orders: {
         Args: Record<PropertyKey, never>;
         Returns: {
@@ -1557,6 +1812,7 @@ export type Database = {
           bio: string | null;
           campus_id: string | null;
           created_at: string;
+          deleted_at: string | null;
           display_name: string;
           grad_year: number | null;
           id: string;
@@ -1580,6 +1836,7 @@ export type Database = {
       confirm_received: { Args: { p_order_id: string }; Returns: undefined };
       create_order: { Args: { p_listing_id: string; p_quantity?: number }; Returns: string };
       custom_access_token_hook: { Args: { event: Json }; Returns: Json };
+      delete_account_data: { Args: { p_user_id: string }; Returns: undefined };
       email_domain: { Args: { p_email: string }; Returns: string };
       finish_cashout: {
         Args: { p_cashout_id: string; p_failure_message?: string; p_payout_id: string };
@@ -1631,6 +1888,14 @@ export type Database = {
       };
       mark_read: { Args: { p_conversation_id: string }; Returns: undefined };
       mentions_off_app_contact: { Args: { p_text: string }; Returns: boolean };
+      my_account_status: {
+        Args: Record<PropertyKey, never>;
+        Returns: {
+          changed_at: string;
+          reason: string;
+          status: Database['public']['Enums']['account_status'];
+        }[];
+      };
       my_blocked_users: {
         Args: Record<PropertyKey, never>;
         Returns: {
@@ -1829,11 +2094,15 @@ export type Database = {
           price_unit: Database['public']['Enums']['price_unit'];
           published_at: string | null;
           quantity: number;
+          removal_kind: string | null;
+          removed_at: string | null;
+          removed_reason: string | null;
           search: unknown;
           seller_id: string;
           shop_id: string | null;
           sold_at: string | null;
           status: Database['public']['Enums']['listing_status'];
+          status_before_removal: Database['public']['Enums']['listing_status'] | null;
           title: string;
           updated_at: string;
         }[];
@@ -1845,6 +2114,54 @@ export type Database = {
         };
       };
       set_meetup_spot: { Args: { p_order_id: string; p_spot_id: string }; Returns: undefined };
+      staff_close_report: {
+        Args: {
+          p_note?: string;
+          p_report_id: string;
+          p_status: Database['public']['Enums']['report_status'];
+        };
+        Returns: undefined;
+      };
+      staff_metrics: { Args: { p_campus_id?: string; p_days?: number }; Returns: Json };
+      staff_moderate_listing: {
+        Args: { p_action: string; p_listing_id: string; p_reason?: string; p_report_id?: string };
+        Returns: Database['public']['Enums']['listing_status'];
+      };
+      staff_remove_message: {
+        Args: { p_message_id: string; p_reason?: string; p_report_id?: string };
+        Returns: undefined;
+      };
+      staff_set_account_status: {
+        Args: {
+          p_reason?: string;
+          p_report_id?: string;
+          p_status: Database['public']['Enums']['account_status'];
+          p_user_id: string;
+        };
+        Returns: undefined;
+      };
+      staff_unlock_handoff: { Args: { p_note?: string; p_order_id: string }; Returns: undefined };
+      staff_users: {
+        Args: { p_limit?: number; p_query?: string; p_user_id?: string };
+        Returns: {
+          avatar_path: string;
+          campus_id: string;
+          campus_name: string;
+          created_at: string;
+          deleted_at: string;
+          display_name: string;
+          email: string;
+          id: string;
+          onboarded_at: string;
+          open_reports: number;
+          rating_avg: number;
+          rating_count: number;
+          role: Database['public']['Enums']['app_role'];
+          sales_count: number;
+          status: Database['public']['Enums']['account_status'];
+          username: string;
+        }[];
+      };
       stale_cashouts: {
         Args: Record<PropertyKey, never>;
         Returns: {
@@ -1896,7 +2213,7 @@ export type Database = {
       item_condition: 'new' | 'like_new' | 'good' | 'fair' | 'poor';
       ledger_kind: 'charge' | 'refund' | 'transfer';
       listing_kind: 'item' | 'service';
-      listing_status: 'draft' | 'active' | 'reserved' | 'sold' | 'archived';
+      listing_status: 'draft' | 'active' | 'reserved' | 'sold' | 'archived' | 'removed';
       message_kind: 'text' | 'image' | 'offer' | 'system';
       notification_kind:
         | 'message'
@@ -1914,7 +2231,13 @@ export type Database = {
         | 'order_disputed'
         | 'review_received'
         | 'payout_paid'
-        | 'payout_failed';
+        | 'payout_failed'
+        | 'listing_removed'
+        | 'listing_restored'
+        | 'report_resolved'
+        | 'account_status'
+        | 'dispute_resolved'
+        | 'handoff_unlocked';
       offer_status: 'pending' | 'accepted' | 'declined' | 'countered' | 'withdrawn' | 'expired';
       order_status:
         | 'awaiting_payment'
@@ -2046,7 +2369,7 @@ export const Constants = {
       item_condition: ['new', 'like_new', 'good', 'fair', 'poor'],
       ledger_kind: ['charge', 'refund', 'transfer'],
       listing_kind: ['item', 'service'],
-      listing_status: ['draft', 'active', 'reserved', 'sold', 'archived'],
+      listing_status: ['draft', 'active', 'reserved', 'sold', 'archived', 'removed'],
       message_kind: ['text', 'image', 'offer', 'system'],
       notification_kind: [
         'message',
@@ -2065,6 +2388,12 @@ export const Constants = {
         'review_received',
         'payout_paid',
         'payout_failed',
+        'listing_removed',
+        'listing_restored',
+        'report_resolved',
+        'account_status',
+        'dispute_resolved',
+        'handoff_unlocked',
       ],
       offer_status: ['pending', 'accepted', 'declined', 'countered', 'withdrawn', 'expired'],
       order_status: [

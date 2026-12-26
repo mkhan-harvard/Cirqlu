@@ -6,6 +6,7 @@ import { createFakeStripe, type SignedEvent } from '@cirqlu/functions/fake-strip
 import { createJobsApp } from '@cirqlu/functions/jobs';
 import { createPaymentsApp } from '@cirqlu/functions/payments';
 import { createWebhookApp } from '@cirqlu/functions/stripe-webhook';
+import { supabaseAccountStore } from '@cirqlu/functions/supabase-account-store';
 import { supabaseAuthenticate, supabaseOrderStore } from '@cirqlu/functions/supabase-order-store';
 
 import { adminClient, apiUrl, publishableKey } from './env';
@@ -42,7 +43,12 @@ beforeAll(async () => {
     appUrl: 'cirqlu://',
   });
   webhook = createWebhookApp({ stripe, store });
-  jobs = createJobsApp({ secret: JOBS_SECRET, stripe, store });
+  jobs = createJobsApp({
+    secret: JOBS_SECRET,
+    stripe,
+    store,
+    accounts: supabaseAccountStore(admin),
+  });
   [seller, buyer, rival] = await Promise.all([
     signUpStudent('college.harvard.edu', 'Pay Seller'),
     signUpStudent('college.harvard.edu', 'Pay Buyer'),

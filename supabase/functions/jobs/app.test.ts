@@ -1,20 +1,20 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { createFakeStripe } from '../_shared/fake-stripe.ts';
-import { BUYER, CASHOUT, ORDER, SELLER, stubStore } from '../_shared/test-stubs.ts';
+import { BUYER, CASHOUT, ORDER, SELLER, stubAccounts, stubStore } from '../_shared/test-stubs.ts';
 import { createJobsApp } from './app.ts';
 
 const SECRET = 'test-jobs-secret';
 
-function setup(store = stubStore()) {
+function setup(store = stubStore(), accounts = stubAccounts()) {
   const stripe = createFakeStripe({ webhookSecret: 'whsec_test' });
-  const app = createJobsApp({ secret: SECRET, stripe, store });
+  const app = createJobsApp({ secret: SECRET, stripe, store, accounts });
   const run = (secret: string | null = SECRET) =>
     app.request('/jobs', {
       method: 'POST',
       headers: secret ? { Authorization: `Bearer ${secret}` } : {},
     });
-  return { stripe, store, run };
+  return { stripe, store, accounts, run };
 }
 
 describe('jobs function', () => {
@@ -82,11 +82,31 @@ describe('jobs function', () => {
     expect(await response.json()).toEqual({
       orders: { done: 2, failed: [] },
       cashouts: { done: 1, failed: [] },
+      accounts: { done: 0, failed: [] },
     });
     expect(stripe.intents.get(unpaid.id)!.status).toBe('canceled');
     expect(store.recordPaymentCancelled).toHaveBeenCalledWith(ORDER);
     expect(store.recordRefund).toHaveBeenCalledWith(other, stripe.refunds[0]!.id, 4299);
     expect(store.finishCashout).toHaveBeenCalledWith(CASHOUT, stripe.payouts[0]!.id, null);
+  });
+
+  it('finishes account deletions that stopped halfway, one at a time', async () => {
+    const accounts = stubAccounts();
+    accounts.unfinishedDeletions.mockResolvedValue([BUYER, SELLER]);
+    accounts.deleteFiles.mockImplementation(async (userId) => {
+      if (userId === BUYER) throw new Error('storage is down');
+      return 3;
+    });
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { run } = setup(stubStore(), accounts);
+
+    const response = await run();
+    expect(((await response.json()) as { accounts: unknown }).accounts).toEqual({
+      done: 1,
+      failed: [{ user_id: BUYER, error: 'storage is down' }],
+    });
+    // The buyer keeps their sign-in until their photos are gone; the next run tries again.
+    expect(accounts.deleteSignIn.mock.calls).toEqual([[SELLER]]);
   });
 
   it('answers 500 when the database is unreachable', async () => {

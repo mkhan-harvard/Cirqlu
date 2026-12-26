@@ -6,6 +6,8 @@ const supabaseKey = process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
 const functionsUrl = process.env.EXPO_PUBLIC_FUNCTIONS_URL;
 // Stripe's publishable key (pk_test_… or pk_live_…). Without it the app can't take payments.
 const stripePublishableKey = process.env.EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY;
+// Where students reach Cirqlu (app stores require a published contact). Set it before launch.
+const supportEmail = process.env.EXPO_PUBLIC_SUPPORT_EMAIL;
 
 if (!supabaseUrl || !supabaseKey) {
   throw new Error(
@@ -19,4 +21,5 @@ export const env = {
   supabaseKey,
   functionsUrl: (functionsUrl || `${supabaseUrl}/functions/v1`).replace(/\/+$/, ''),
   stripePublishableKey: stripePublishableKey ?? '',
+  supportEmail: supportEmail || 'support@cirqlu.app',
 } as const;

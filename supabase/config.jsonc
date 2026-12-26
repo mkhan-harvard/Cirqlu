@@ -265,11 +265,13 @@
       // they signed in with a one-time password, magic link, or recovery link.
       // "require_current_password": true,
       // Controls the minimum amount of time that must pass before sending another signup confirmation or password reset email.
-      "max_frequency": "1s",
+      // One sign-in code a minute per address, like the app's "Send a new code" timer.
+      "max_frequency": "60s",
       // Number of characters used in the email OTP.
       "otp_length": 6,
-      // Number of seconds before the email OTP expires (defaults to 1 hour).
-      "otp_expiry": 3600,
+      // Number of seconds before the email OTP expires. Ten minutes: enough to switch to the
+      // mail app, short enough that guessing a code is hopeless within Auth's rate limits.
+      "otp_expiry": 600,
 
       // Use a production-ready SMTP server
       // "smtp": {
@@ -499,6 +501,17 @@
     "jobs": {
       "verify_jwt": false,
       "import_map": "./functions/jobs/deno.json"
+    },
+    // The admin console's refunds and dispute decisions. Checks the access token itself, and
+    // the database checks the admin's role again.
+    "admin": {
+      "verify_jwt": false,
+      "import_map": "./functions/admin/deno.json"
+    },
+    // Account deletion from the app. Checks the access token itself.
+    "account": {
+      "verify_jwt": false,
+      "import_map": "./functions/account/deno.json"
     }
   },
 

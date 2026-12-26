@@ -10,7 +10,7 @@ import { useTheme } from '@/theme';
 export function OrderTimeline({ events, isSeller }: { events: OrderEvent[]; isSeller: boolean }) {
   const { colors, spacing } = useTheme();
   const steps = events.flatMap((event) => {
-    const label = orderEventLabel(event.event, isSeller);
+    const label = orderEventLabel(event.event, isSeller, event.data);
     return label ? [{ id: event.id, label, at: formatMeetupTime(event.created_at) }] : [];
   });
   if (steps.length === 0) return null;
