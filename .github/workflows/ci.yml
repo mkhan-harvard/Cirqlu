@@ -52,7 +52,7 @@ jobs:
         run: pnpm db:lint
       - name: pgTAP tests (RLS, hooks, RPCs)
         run: pnpm db:test
-      - name: Integration tests (sign-up gate, email code, JWT claims, photo storage)
+      - name: Integration tests (sign-up gate, JWT claims, storage, Realtime chat, push delivery)
         run: pnpm --filter @cirqlu/integration-tests test:integration
       - name: Install the browser for end-to-end tests
         run: pnpm --filter @cirqlu/mobile exec playwright install --with-deps chromium

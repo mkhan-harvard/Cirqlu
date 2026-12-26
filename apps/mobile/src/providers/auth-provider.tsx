@@ -10,6 +10,8 @@ import {
   type ReactNode,
 } from 'react';
 
+import { unregisterPush } from '@/features/notifications/push';
+import { leaveAllTopics } from '@/lib/realtime';
 import { supabase } from '@/lib/supabase';
 
 type AuthContextValue = {
@@ -39,7 +41,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setSession(nextSession);
       setIsLoading(false);
       // Never show one person's cached data to the next person on this device.
-      if (event === 'SIGNED_OUT') queryClient.clear();
+      if (event === 'SIGNED_OUT') {
+        leaveAllTopics();
+        queryClient.clear();
+      }
     });
     return () => {
       mounted = false;
@@ -48,6 +53,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [queryClient]);
 
   const signOut = useCallback(async () => {
+    // Stop pushes for this account to this phone while still allowed to.
+    await unregisterPush().catch(() => undefined);
     await supabase.auth.signOut();
   }, []);
 

@@ -79,7 +79,7 @@ async function renderJpeg(
   return { ref, base64: saved.base64, width: saved.width, height: saved.height };
 }
 
-async function uploadJpeg(bucket: ImageBucket, path: string, base64: string) {
+async function uploadJpeg(bucket: ImageBucket | 'chat-media', path: string, base64: string) {
   const { error } = await supabase.storage.from(bucket).upload(path, base64ToArrayBuffer(base64), {
     contentType: 'image/jpeg',
     // Paths are random and never reused, so the file at a path never changes.
@@ -121,6 +121,22 @@ export async function uploadListingPhoto(
   } finally {
     full.ref.release();
   }
+}
+
+/**
+ * A photo sent in a chat. It goes to the private `chat-media` bucket under
+ * `<conversation id>/<user id>/`, which only the two people in the conversation can read.
+ */
+export async function uploadChatPhoto(
+  conversationId: string,
+  userId: string,
+  image: LocalImage,
+): Promise<UploadedImage> {
+  const rendered = await renderJpeg(image.uri, (w, h) => fitWithin(w, h, FULL_SIZE), image);
+  rendered.ref.release();
+  const path = `${conversationId}/${userId}/${randomUUID()}.jpg`;
+  await uploadJpeg('chat-media', path, rendered.base64);
+  return { path, width: rendered.width, height: rendered.height };
 }
 
 /** Deletes files the app no longer uses. Best effort: a leftover file is harmless. */

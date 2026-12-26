@@ -31,6 +31,12 @@ describe('friendlyError', () => {
     expect(friendlyError({ code: '23505', message: 'That username is taken.' })).toBe(
       'That username is taken.',
     );
+    expect(friendlyError({ code: 'P0002', message: 'Conversation not found.' })).toBe(
+      'Conversation not found.',
+    );
+    expect(friendlyError({ code: '42501', message: "You can't message this seller." })).toBe(
+      "You can't message this seller.",
+    );
   });
 
   it('hides raw database messages', () => {

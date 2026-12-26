@@ -3,6 +3,7 @@ import { View } from 'react-native';
 import { useTheme, type ColorTokens } from '@/theme';
 
 import { Icon, type IconName } from './icon';
+import { IconButton } from './icon-button';
 import { Text } from './text';
 
 type Tone = 'info' | 'success' | 'warning' | 'danger';
@@ -20,11 +21,14 @@ export function Notice({
   title,
   body,
   icon,
+  onDismiss,
 }: {
   tone?: Tone;
   title?: string;
   body: string;
   icon?: IconName;
+  /** Shows a close button that calls this. */
+  onDismiss?: () => void;
 }) {
   const { colors, radii, spacing } = useTheme();
   const { fg, bg, icon: defaultIcon } = tones[tone];
@@ -46,6 +50,11 @@ export function Notice({
           {body}
         </Text>
       </View>
+      {onDismiss ? (
+        <View style={{ margin: -spacing.xs }}>
+          <IconButton icon="close" label="Dismiss" size={32} onPress={onDismiss} />
+        </View>
+      ) : null}
     </View>
   );
 }

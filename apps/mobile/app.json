@@ -44,6 +44,12 @@
           "cameraPermission": "Cirqlu uses the camera so you can take pictures of what you are selling.",
           "microphonePermission": false
         }
+      ],
+      [
+        "expo-notifications",
+        {
+          "color": "#5B32F0"
+        }
       ]
     ],
     "experiments": {

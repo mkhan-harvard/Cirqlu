@@ -1,8 +1,8 @@
 import { writeFile } from 'node:fs/promises';
 
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 
-import { byTestId, makePng, openTab, runId, signUp } from './helpers';
+import { byTestId, makePng, openTab, runId, signUp, test } from './helpers';
 
 async function addPhotos(page: Page, files: string[]) {
   const chooser = page.waitForEvent('filechooser');
@@ -51,7 +51,10 @@ test('a seller drafts a service, posts it, edits its photos and price, then sell
   await expect(photos).toHaveCount(2);
   // The wide photo is now first.
   await expect(photos.first()).toBeVisible();
-  expect(await photos.first().evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1200);
+  // Polled: naturalWidth stays 0 until the image has loaded.
+  await expect
+    .poll(() => photos.first().evaluate((img: HTMLImageElement) => img.naturalWidth))
+    .toBe(1200);
 
   // Remove the cover photo: the square one becomes the cover.
   await byTestId(page, 'edit-listing').click();
@@ -60,7 +63,9 @@ test('a seller drafts a service, posts it, edits its photos and price, then sell
   await byTestId(page, 'save-listing').click();
   await expect(photos).toHaveCount(1);
   await expect(photos.first()).toBeVisible();
-  expect(await photos.first().evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1000);
+  await expect
+    .poll(() => photos.first().evaluate((img: HTMLImageElement) => img.naturalWidth))
+    .toBe(1000);
 
   // Archive, relist, then mark it sold.
   await byTestId(page, 'archive-listing').click();

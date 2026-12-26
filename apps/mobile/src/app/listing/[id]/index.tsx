@@ -7,6 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { CONDITION_LABELS, formatDuration, formatListingPrice, timeAgo } from '@cirqlu/shared';
 
 import { PhotoCarousel } from '@/components/listings/photo-carousel';
+import { ReportSheet } from '@/components/safety/report-sheet';
 import {
   Avatar,
   Badge,
@@ -19,6 +20,7 @@ import {
   Notice,
   Text,
 } from '@/components/ui';
+import { useStartConversation } from '@/features/chat/queries';
 import type { ListingDetail } from '@/features/listings/api';
 import {
   categoryIcon,
@@ -65,6 +67,7 @@ async function shareListing(listing: ListingDetail, price: string) {
 
 function ListingView({ listing, isOwner }: { listing: ListingDetail; isOwner: boolean }) {
   const { colors, spacing } = useTheme();
+  const [reporting, setReporting] = useState(false);
   const price = formatListingPrice(listing.price_cents, listing.price_unit);
   const posted = listing.published_at
     ? `Posted ${timeAgo(listing.published_at)}`
@@ -146,13 +149,36 @@ function ListingView({ listing, isOwner }: { listing: ListingDetail; isOwner: bo
           <SellerCard listing={listing} />
 
           {!isOwner ? (
-            <Notice
-              icon="shield"
-              body="Meet somewhere public on campus, like a library lobby or dining hall, and check what you're buying before you pay."
-            />
+            <>
+              <Notice
+                icon="shield"
+                body="Meet somewhere public on campus, like a library lobby or dining hall, and check what you're buying before you pay."
+              />
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => setReporting(true)}
+                testID="report-listing"
+                style={({ pressed }) => ({
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: spacing.sm,
+                  alignSelf: 'flex-start',
+                  opacity: pressed ? 0.6 : 1,
+                })}
+              >
+                <Icon name="flag" size={16} color="textSecondary" />
+                <Text variant="caption" color="textSecondary">
+                  Report this listing
+                </Text>
+              </Pressable>
+            </>
           ) : null}
         </View>
       </ScrollView>
+      <ReportSheet
+        target={reporting ? { kind: 'listing', listingId: listing.id, title: listing.title } : null}
+        onClose={() => setReporting(false)}
+      />
 
       <SafeAreaView
         edges={['bottom']}
@@ -277,11 +303,16 @@ function SellerCard({ listing }: { listing: ListingDetail }) {
 }
 
 function BuyerActions({ listing }: { listing: ListingDetail }) {
+  const router = useRouter();
   const { spacing } = useTheme();
   const saved = useIsSaved(listing.id);
   const toggle = useToggleSaved(listing.id);
+  const start = useStartConversation();
+  const [opening, setOpening] = useState<'chat' | 'offer' | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const isSaved = saved.data ?? false;
   const firstName = listing.seller?.display_name.split(' ')[0] ?? 'seller';
+  const service = listing.kind === 'service';
 
   if (listing.status !== 'active') {
     return (
@@ -291,8 +322,30 @@ function BuyerActions({ listing }: { listing: ListingDetail }) {
     );
   }
 
+  // Opens the chat with the seller (made the first time), with the offer form if asked.
+  const openChat = async (withOffer: boolean) => {
+    setError(null);
+    setOpening(withOffer ? 'offer' : 'chat');
+    try {
+      const id = await start.mutateAsync(listing.id);
+      router.push({
+        pathname: '/chat/[id]',
+        params: withOffer ? { id, compose: 'offer' } : { id },
+      });
+    } catch (e) {
+      setError(friendlyError(e));
+    } finally {
+      setOpening(null);
+    }
+  };
+
   return (
     <>
+      {error ? (
+        <Text variant="caption" color="danger" align="center" accessibilityLiveRegion="polite">
+          {error}
+        </Text>
+      ) : null}
       <View style={{ flexDirection: 'row', gap: spacing.md }}>
         <Button
           title={isSaved ? 'Saved' : 'Save'}
@@ -310,12 +363,25 @@ function BuyerActions({ listing }: { listing: ListingDetail }) {
           testID="save-button"
         />
         <View style={{ flex: 1 }}>
-          <Button title={`Message ${firstName}`} disabled testID="message-button" />
+          <Button
+            title={`Message ${firstName}`}
+            onPress={() => void openChat(false)}
+            loading={opening === 'chat'}
+            disabled={opening !== null}
+            testID="message-button"
+          />
         </View>
       </View>
-      <Text variant="small" color="textMuted" align="center">
-        Messaging and protected checkout are coming soon.
-      </Text>
+      <Button
+        title={service ? 'Request a time' : 'Make an offer'}
+        variant="secondary"
+        size="md"
+        icon={<Icon name={service ? 'calendar' : 'offer'} size={18} color="primary" />}
+        onPress={() => void openChat(true)}
+        loading={opening === 'offer'}
+        disabled={opening !== null}
+        testID="offer-button"
+      />
     </>
   );
 }

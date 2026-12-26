@@ -13,9 +13,9 @@ The build plan, with the reasoning behind each decision, is in [docs/plan.md](do
 | ----- | ---------------------------------------------------------------------- | ----------- |
 | 0     | Monorepo, CI, campus sign-up gate, email-code sign-in, onboarding      | Done        |
 | 1     | Shops, listings with photos, feed, search, favorites                   | Done        |
-| 2     | Chat, offers, service time requests, push notifications                | Not started |
+| 2     | Chat, offers, service time requests, notifications, reports, blocking  | Done        |
 | 3     | Payments and Buyer Protection (Stripe Connect), handoff codes, payouts | Not started |
-| 4     | Reports, blocking, moderation, admin console                           | Not started |
+| 4     | Moderation, rate limits, account deletion, admin console               | Not started |
 | 5     | Promoted listings, AdMob, analytics                                    | Not started |
 | 6     | Store builds, policies, production setup                               | Not started |
 
@@ -24,20 +24,27 @@ The build plan, with the reasoning behind each decision, is in [docs/plan.md](do
 ```
 apps/mobile/                 Expo app (iOS, Android; web is used for automated tests)
   src/app/                   Screens (Expo Router): (auth)/, onboarding, (tabs)/, listing/[id],
-                             user/[id], shop/[slug], account/ (your listings, saved, editors)
-  src/components/ui/         Base components: Text, Button, TextField, Chip, Screen, ...
+                             user/[id], shop/[slug], chat/[id], notifications,
+                             account/ (your listings, saved, blocked people, editors)
+  src/components/ui/         Base components: Text, Button, TextField, Chip, Sheet, ActionMenu, ...
   src/components/listings/   Listing card and grid, listing form, photo picker, filter sheet
-  src/features/              Data hooks per feature (auth, profile, listings, shops, media)
-  src/lib/                   Supabase client, encrypted session storage, error messages
+  src/components/chat/       Inbox row, message bubbles, offer card and sheet, time picker, composer
+  src/components/safety/     Report sheet
+  src/features/              Data hooks per feature (auth, profile, listings, shops, media,
+                             chat, notifications, safety)
+  src/lib/                   Supabase client, Realtime channels, session storage, error messages
   src/theme/                 Colors, spacing, type scale
   e2e/                       Playwright tests that drive the web build against local Supabase
-packages/shared/             Zod schemas, money and time helpers, generated database types
-packages/integration-tests/  Tests against a running local Supabase (auth hooks, OTP, JWT, storage)
+packages/shared/             Zod schemas, money, offer and time helpers, generated database types
+packages/integration-tests/  Tests against a running local Supabase (auth hooks, OTP, JWT, storage,
+                             Realtime chat, push delivery)
 supabase/
   migrations/                Schema, row-level security, SQL functions
+  functions/notify/          Edge Function that sends push notifications through Expo
+  functions/_shared/         Push batching and delivery logic, tested with Vitest on Node
   tests/database/            pgTAP tests
   seed.sql                   Pilot and demo campuses, demo users
-  config.jsonc               Local Supabase settings (auth hooks, email templates)
+  config.jsonc               Local Supabase settings (auth hooks, email templates, functions)
 ```
 
 ## Setup
@@ -71,8 +78,45 @@ put the secret key (`sb_secret_...`) in the app.
 Press `w` in the Expo terminal for the web version, or scan the QR code with Expo Go. On a
 phone, `127.0.0.1` means the phone itself, so set `EXPO_PUBLIC_SUPABASE_URL` in
 `apps/mobile/.env` to your computer's LAN address (for example `http://192.168.1.20:54321`).
-Expo Go is enough until Phase 3. Payments, ads and push notifications need a development
-build, which Phase 3 sets up.
+Expo Go is enough until Phase 3, except for push notifications (see below). Payments and ads
+need a development build, which Phase 3 sets up.
+
+### Push notifications
+
+Chat messages, offers and booking updates create rows in `notifications`. Whether or not push
+is set up, the app shows messages in the inbox and the rest in its notification center.
+Sending them to phones takes three steps, none of which local development needs:
+
+1. Link the app to an Expo project, which adds its project ID to `app.json`
+   (`extra.eas.projectId`). Without it the app skips push registration.
+
+   ```bash
+   cd apps/mobile && npx eas-cli@latest init
+   ```
+
+2. Deploy the `notify` Edge Function with a long random secret:
+
+   ```bash
+   pnpm exec supabase functions deploy notify
+   ```
+
+   ```bash
+   pnpm exec supabase secrets set NOTIFY_SECRET=<random secret>
+   ```
+
+   If the Expo project has push security turned on, also set `EXPO_ACCESS_TOKEN`.
+
+3. Tell the database where the function is, in the SQL editor:
+
+   ```sql
+   select vault.create_secret('https://<project-ref>.supabase.co/functions/v1/notify', 'notify_function_url');
+   select vault.create_secret('<the same random secret>', 'notify_function_secret');
+   ```
+
+After that, every new notification calls the function through `pg_net`. A cron job retries
+notifications that are still waiting after a minute, and tokens Expo reports as no longer
+registered are deleted. Push needs a development build or a store build on a real phone, not
+Expo Go.
 
 ### Signing in locally
 
@@ -92,7 +136,7 @@ a category tile in their place.
 | `pnpm dev`                                                 | Start the Expo dev server                                            |
 | `pnpm lint`                                                | ESLint (Expo config)                                                 |
 | `pnpm typecheck`                                           | TypeScript, every package                                            |
-| `pnpm test`                                                | Unit tests: Vitest (`packages/shared`), Jest + RNTL (`apps/mobile`)  |
+| `pnpm test`                                                | Unit tests: Vitest (`packages/shared`, `supabase/functions`), Jest   |
 | `pnpm format`                                              | Prettier                                                             |
 | `pnpm db:start`                                            | Start local Supabase (Postgres, Auth, Storage, Realtime, Mailpit)    |
 | `pnpm db:reset`                                            | Rebuild the local database from migrations and `seed.sql`            |
@@ -100,7 +144,7 @@ a category tile in their place.
 | `pnpm db:lint`                                             | Check SQL functions with plpgsql_check                               |
 | `pnpm db:types`                                            | Regenerate `packages/shared/src/database.types.ts` after a migration |
 | `pnpm db:stop`                                             | Stop local Supabase                                                  |
-| `pnpm --filter @cirqlu/integration-tests test:integration` | Auth and photo-storage tests against local Supabase                  |
+| `pnpm --filter @cirqlu/integration-tests test:integration` | Auth, storage, Realtime chat and push tests against local Supabase   |
 | `pnpm --filter @cirqlu/mobile e2e`                         | Playwright tests on the web build (needs `pnpm db:start` and `.env`) |
 
 CI (`.github/workflows/ci.yml`) runs the checks and tests above on every push. The end-to-end tests start
@@ -145,3 +189,25 @@ Add a row to `public.fee_schedules` for it as well (buyer fee, promotion fee, pr
 - Photos go in public buckets under a folder named after the uploader's user id; storage
   policies refuse writes anywhere else. The app resizes listing photos before upload: 1600 px
   for the full image and a 400 px thumbnail for cards.
+
+## How chat is protected
+
+- A conversation is one buyer and one seller talking about one listing. Row-level security
+  lets only those two read it, its messages and its offers; everyone else, a classmate
+  included, gets "not found". Students can only add messages to their own conversations, as
+  themselves.
+- Offers, counteroffers, booking requests and read markers go through SQL functions
+  (`make_offer`, `respond_to_offer`, `mark_read`) that lock the rows and check the rules: only
+  the buyer opens an offer, one offer at a time waits for a reply, only the other person can
+  accept, and a booking can only be confirmed for one of the requested times. Offers expire
+  after 48 hours.
+- Realtime uses private channels: `conversation:<id>` for the two participants and
+  `user:<id>` for one student. Policies on `realtime.messages` decide who may join, and only
+  database triggers broadcast, so students can't send each other fake events.
+- Chat photos go in the private `chat-media` bucket under `<conversation>/<sender>/`, and the
+  app shows them through signed URLs that last an hour.
+- Messages that mention Venmo, Zelle, Cash App, PayPal or a phone number are flagged, and the
+  chat then shows a reminder that only payments in Cirqlu are covered by Buyer Protection.
+- Blocking (`block_user`) hides each person's listings from the other and stops new messages
+  and offers between them. The blocked person isn't told. Reports (`report_content`) on a
+  person, listing or message are stored for the moderation queue in Phase 4.

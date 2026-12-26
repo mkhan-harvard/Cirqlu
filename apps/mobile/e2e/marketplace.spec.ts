@@ -1,8 +1,8 @@
 import { writeFile } from 'node:fs/promises';
 
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
 
-import { byTestId, makePng, openTab, runId, signUp } from './helpers';
+import { byTestId, makePng, openTab, runId, signUp, test } from './helpers';
 
 test('a student posts an item, a classmate finds and saves it, another campus cannot see it', async ({
   browser,
@@ -43,7 +43,10 @@ test('a student posts an item, a classmate finds and saves it, another campus ca
   // The photo was resized to 1600 px on the phone before upload, and served from storage.
   const fullPhoto = seller.locator('img[src*="/listing-media/"]:not([src*="_thumb"])');
   await expect(fullPhoto).toBeVisible();
-  expect(await fullPhoto.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1600);
+  // Polled: naturalWidth stays 0 until the image has loaded.
+  await expect
+    .poll(() => fullPhoto.evaluate((img: HTMLImageElement) => img.naturalWidth))
+    .toBe(1600);
   await shot(seller, '02-listing-owner');
   const listingId = new URL(seller.url()).pathname.split('/').pop()!;
 

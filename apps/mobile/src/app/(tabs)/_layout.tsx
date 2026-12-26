@@ -1,7 +1,15 @@
+import { useRouter } from 'expo-router';
 import { Tabs } from 'expo-router/js-tabs';
+import { useCallback, useEffect } from 'react';
 import type { ColorValue } from 'react-native';
 
 import { Icon, type IconName } from '@/components/ui';
+import { useInboxLive, useUnreadCounts } from '@/features/chat/queries';
+import {
+  configurePushHandling,
+  registerForPush,
+  useNotificationTaps,
+} from '@/features/notifications/push';
 import { useTheme } from '@/theme';
 
 function tabIcon(outline: IconName, filled: IconName) {
@@ -12,6 +20,23 @@ function tabIcon(outline: IconName, filled: IconName) {
 
 export default function TabsLayout() {
   const { colors } = useTheme();
+  const router = useRouter();
+  const unread = useUnreadCounts();
+  const unreadChats = unread.data?.conversations ?? 0;
+
+  // While signed in: keep the inbox and badges live, register this phone for pushes if
+  // the person already allowed them (the Inbox asks), and open chats from tapped pushes.
+  useInboxLive();
+  useEffect(() => {
+    configurePushHandling();
+    void registerForPush().catch(() => undefined);
+  }, []);
+  const openConversation = useCallback(
+    (id: string) => router.push({ pathname: '/chat/[id]', params: { id } }),
+    [router],
+  );
+  useNotificationTaps(openConversation);
+
   return (
     <Tabs
       screenOptions={{
@@ -35,7 +60,12 @@ export default function TabsLayout() {
       />
       <Tabs.Screen
         name="inbox"
-        options={{ title: 'Inbox', tabBarIcon: tabIcon('inbox', 'inboxFilled') }}
+        options={{
+          title: 'Inbox',
+          tabBarIcon: tabIcon('inbox', 'inboxFilled'),
+          tabBarBadge: unreadChats > 0 ? (unreadChats > 99 ? '99+' : unreadChats) : undefined,
+          tabBarBadgeStyle: { backgroundColor: colors.accent, color: colors.onAccent },
+        }}
       />
       <Tabs.Screen
         name="me"

@@ -98,6 +98,9 @@ function RootNavigator() {
         <Stack.Screen name="account/saved" options={{ ...pushed, title: 'Saved' }} />
         <Stack.Screen name="account/profile" options={{ ...pushed, title: 'Edit profile' }} />
         <Stack.Screen name="account/shop" options={{ ...pushed, title: 'Your shop' }} />
+        <Stack.Screen name="account/blocked" options={{ ...pushed, title: 'Blocked people' }} />
+        <Stack.Screen name="chat/[id]" options={{ ...pushed, title: '' }} />
+        <Stack.Screen name="notifications" options={{ ...pushed, title: 'Notifications' }} />
       </Stack.Protected>
     </Stack>
   );

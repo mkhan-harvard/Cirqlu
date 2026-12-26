@@ -70,6 +70,21 @@ export default function MeScreen() {
       </Card>
 
       <Card>
+        <ListRow
+          icon="bell"
+          label="Notifications"
+          onPress={() => router.push('/notifications')}
+          testID="notifications-row"
+        />
+        <ListRow
+          icon="block"
+          label="Blocked people"
+          onPress={() => router.push('/account/blocked')}
+          testID="blocked-row"
+        />
+      </Card>
+
+      <Card>
         <Row label="Campus" value={profile.campus?.name ?? 'Staff'} />
         {profile.grad_year ? <Row label="Class of" value={String(profile.grad_year)} /> : null}
         <Row label="Email" value={session?.user.email ?? ''} />

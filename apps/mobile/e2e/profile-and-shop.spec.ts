@@ -1,8 +1,8 @@
 import { writeFile } from 'node:fs/promises';
 
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
 
-import { byTestId, makePng, openTab, runId, signUp } from './helpers';
+import { byTestId, makePng, openTab, runId, signUp, test } from './helpers';
 
 test('a student edits their profile, opens a shop and lists a service in it', async ({
   page,

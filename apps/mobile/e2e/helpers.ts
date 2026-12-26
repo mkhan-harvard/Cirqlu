@@ -1,6 +1,6 @@
 import { deflateSync } from 'node:zlib';
 
-import { expect, type Page } from '@playwright/test';
+import { test as base, expect, type Page } from '@playwright/test';
 
 const MAILPIT = process.env.MAILPIT_URL ?? 'http://127.0.0.1:54324';
 
@@ -38,8 +38,40 @@ async function waitForCode(to: string): Promise<string> {
   throw new Error(`No sign-in code arrived for ${to}`);
 }
 
+/** Errors React logs in development that point to a real bug, such as invalid HTML nesting. */
+const REACT_ERRORS =
+  /cannot be a descendant of|cannot contain a nested|unique "key" prop|two children with the same key|Maximum update depth|while rendering a different component/;
+
+let browserErrors: string[] | null = null;
+
+/** Records uncaught exceptions and React errors on this page, so the test fails on them. */
+export function watchForErrors(page: Page) {
+  page.on('pageerror', (error) => browserErrors?.push(`Uncaught: ${error.message}`));
+  page.on('console', (message) => {
+    if (message.type() === 'error' && REACT_ERRORS.test(message.text())) {
+      browserErrors?.push(message.text());
+    }
+  });
+}
+
+/** Playwright's `test`, failing any test whose watched pages logged one of those errors. */
+export const test = base.extend<{ browserErrors: void }>({
+  browserErrors: [
+    // eslint-disable-next-line no-empty-pattern -- Playwright fixtures must destructure.
+    async ({}, use) => {
+      browserErrors = [];
+      await use();
+      const logged = browserErrors;
+      browserErrors = null;
+      expect(logged, 'Errors in the browser console').toEqual([]);
+    },
+    { auto: true },
+  ],
+});
+
 /** Signs up a new student with a campus email and finishes onboarding. */
 export async function signUp(page: Page, email: string, name: string) {
+  watchForErrors(page);
   await page.goto('/');
   await page
     .getByRole('button', { name: 'Continue with school email' })

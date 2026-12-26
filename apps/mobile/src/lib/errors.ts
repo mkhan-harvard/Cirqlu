@@ -23,6 +23,8 @@ export function friendlyError(error: unknown): string {
     case '22023': // invalid_parameter_value, raised by our RPCs with a readable message
     case 'P0001':
       return message || 'Please check what you entered.';
+    case 'P0002': // no_data_found, raised by our RPCs ("Conversation not found.")
+      return message || "We couldn't find that.";
     case '23505':
       return message.startsWith('duplicate key') ? "That's already taken." : message;
     case '42501':

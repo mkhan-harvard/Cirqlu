@@ -1,6 +1,7 @@
 packages:
   - apps/*
   - packages/*
+  - supabase/functions
 
 # Packages whose install scripts are allowed to run (pnpm blocks the rest).
 onlyBuiltDependencies:

@@ -477,6 +477,15 @@
     // },
   },
 
+  "functions": {
+    // Called by the database (private.dispatch_push) with a shared secret instead of a user's
+    // JWT. The function checks that secret itself.
+    "notify": {
+      "verify_jwt": false,
+      "import_map": "./functions/notify/deno.json"
+    }
+  },
+
   "analytics": {
     "enabled": false,
     "port": 54327,

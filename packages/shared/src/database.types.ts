@@ -3,6 +3,40 @@ export type Json = string | number | boolean | null | { [key: string]: Json | un
 export type Database = {
   public: {
     Tables: {
+      blocks: {
+        Row: {
+          blocked_id: string;
+          blocker_id: string;
+          created_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          blocked_id: string;
+          blocker_id: string;
+          created_at?: string;
+        };
+        Update: {
+          blocked_id?: string;
+          blocker_id?: string;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'blocks_blocked_id_fkey';
+            columns: ['blocked_id'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'blocks_blocker_id_fkey';
+            columns: ['blocker_id'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       campuses: {
         Row: {
           created_at: string;
@@ -70,6 +104,87 @@ export type Database = {
           sort_order?: number;
         };
         Relationships: [];
+      };
+      conversations: {
+        Row: {
+          buyer_id: string;
+          buyer_last_read_at: string | null;
+          buyer_unread_count: number;
+          campus_id: string;
+          created_at: string;
+          id: string;
+          last_message_at: string | null;
+          last_message_preview: string | null;
+          last_message_sender_id: string | null;
+          listing_id: string;
+          seller_id: string;
+          seller_last_read_at: string | null;
+          seller_unread_count: number;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          buyer_id: string;
+          buyer_last_read_at?: string | null;
+          buyer_unread_count?: number;
+          campus_id: string;
+          created_at?: string;
+          id?: string;
+          last_message_at?: string | null;
+          last_message_preview?: string | null;
+          last_message_sender_id?: string | null;
+          listing_id: string;
+          seller_id: string;
+          seller_last_read_at?: string | null;
+          seller_unread_count?: number;
+          updated_at?: string;
+        };
+        Update: {
+          buyer_id?: string;
+          buyer_last_read_at?: string | null;
+          buyer_unread_count?: number;
+          campus_id?: string;
+          created_at?: string;
+          id?: string;
+          last_message_at?: string | null;
+          last_message_preview?: string | null;
+          last_message_sender_id?: string | null;
+          listing_id?: string;
+          seller_id?: string;
+          seller_last_read_at?: string | null;
+          seller_unread_count?: number;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'conversations_buyer_id_fkey';
+            columns: ['buyer_id'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'conversations_campus_id_fkey';
+            columns: ['campus_id'];
+            isOneToOne: false;
+            referencedRelation: 'campuses';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'conversations_listing_id_fkey';
+            columns: ['listing_id'];
+            isOneToOne: false;
+            referencedRelation: 'listings';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'conversations_seller_id_fkey';
+            columns: ['seller_id'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+        ];
       };
       favorites: {
         Row: {
@@ -348,6 +463,209 @@ export type Database = {
           },
         ];
       };
+      messages: {
+        Row: {
+          body: string | null;
+          conversation_id: string;
+          created_at: string;
+          id: string;
+          image_height: number | null;
+          image_path: string | null;
+          image_width: number | null;
+          kind: Database['public']['Enums']['message_kind'];
+          meta: Json | null;
+          offer_id: string | null;
+          safety_flag: boolean;
+          sender_id: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          body?: string | null;
+          conversation_id: string;
+          created_at?: string;
+          id?: string;
+          image_height?: number | null;
+          image_path?: string | null;
+          image_width?: number | null;
+          kind?: Database['public']['Enums']['message_kind'];
+          meta?: Json | null;
+          offer_id?: string | null;
+          safety_flag?: boolean;
+          sender_id?: string | null;
+        };
+        Update: {
+          body?: string | null;
+          conversation_id?: string;
+          created_at?: string;
+          id?: string;
+          image_height?: number | null;
+          image_path?: string | null;
+          image_width?: number | null;
+          kind?: Database['public']['Enums']['message_kind'];
+          meta?: Json | null;
+          offer_id?: string | null;
+          safety_flag?: boolean;
+          sender_id?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'messages_conversation_id_fkey';
+            columns: ['conversation_id'];
+            isOneToOne: false;
+            referencedRelation: 'conversations';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'messages_offer_id_fkey';
+            columns: ['offer_id'];
+            isOneToOne: false;
+            referencedRelation: 'offers';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'messages_sender_id_fkey';
+            columns: ['sender_id'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      notifications: {
+        Row: {
+          body: string;
+          created_at: string;
+          data: NonNullable<Json>;
+          id: string;
+          kind: Database['public']['Enums']['notification_kind'];
+          push_attempted_at: string | null;
+          push_attempts: number;
+          push_error: string | null;
+          push_status: string;
+          read_at: string | null;
+          title: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          body: string;
+          created_at?: string;
+          data?: NonNullable<Json>;
+          id?: string;
+          kind: Database['public']['Enums']['notification_kind'];
+          push_attempted_at?: string | null;
+          push_attempts?: number;
+          push_error?: string | null;
+          push_status?: string;
+          read_at?: string | null;
+          title: string;
+          user_id: string;
+        };
+        Update: {
+          body?: string;
+          created_at?: string;
+          data?: NonNullable<Json>;
+          id?: string;
+          kind?: Database['public']['Enums']['notification_kind'];
+          push_attempted_at?: string | null;
+          push_attempts?: number;
+          push_error?: string | null;
+          push_status?: string;
+          read_at?: string | null;
+          title?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'notifications_user_id_fkey';
+            columns: ['user_id'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      offers: {
+        Row: {
+          accepted_time: string | null;
+          amount_cents: number;
+          conversation_id: string;
+          created_at: string;
+          created_by: string;
+          expires_at: string;
+          id: string;
+          listing_id: string;
+          parent_offer_id: string | null;
+          proposed_times: string[] | null;
+          quantity: number;
+          responded_at: string | null;
+          status: Database['public']['Enums']['offer_status'];
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          accepted_time?: string | null;
+          amount_cents: number;
+          conversation_id: string;
+          created_at?: string;
+          created_by: string;
+          expires_at?: string;
+          id?: string;
+          listing_id: string;
+          parent_offer_id?: string | null;
+          proposed_times?: string[] | null;
+          quantity?: number;
+          responded_at?: string | null;
+          status?: Database['public']['Enums']['offer_status'];
+          updated_at?: string;
+        };
+        Update: {
+          accepted_time?: string | null;
+          amount_cents?: number;
+          conversation_id?: string;
+          created_at?: string;
+          created_by?: string;
+          expires_at?: string;
+          id?: string;
+          listing_id?: string;
+          parent_offer_id?: string | null;
+          proposed_times?: string[] | null;
+          quantity?: number;
+          responded_at?: string | null;
+          status?: Database['public']['Enums']['offer_status'];
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'offers_conversation_id_fkey';
+            columns: ['conversation_id'];
+            isOneToOne: false;
+            referencedRelation: 'conversations';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'offers_created_by_fkey';
+            columns: ['created_by'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'offers_listing_id_fkey';
+            columns: ['listing_id'];
+            isOneToOne: false;
+            referencedRelation: 'listings';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'offers_parent_offer_id_fkey';
+            columns: ['parent_offer_id'];
+            isOneToOne: false;
+            referencedRelation: 'offers';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       profiles: {
         Row: {
           avatar_path: string | null;
@@ -407,6 +725,128 @@ export type Database = {
             columns: ['campus_id'];
             isOneToOne: false;
             referencedRelation: 'campuses';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      push_tokens: {
+        Row: {
+          created_at: string;
+          last_seen_at: string;
+          platform: Database['public']['Enums']['push_platform'];
+          token: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          last_seen_at?: string;
+          platform: Database['public']['Enums']['push_platform'];
+          token: string;
+          user_id: string;
+        };
+        Update: {
+          created_at?: string;
+          last_seen_at?: string;
+          platform?: Database['public']['Enums']['push_platform'];
+          token?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'push_tokens_user_id_fkey';
+            columns: ['user_id'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      reports: {
+        Row: {
+          campus_id: string | null;
+          conversation_id: string | null;
+          created_at: string;
+          details: string | null;
+          id: string;
+          listing_id: string | null;
+          message_id: string | null;
+          reason: Database['public']['Enums']['report_reason'];
+          reported_user_id: string | null;
+          reporter_id: string;
+          status: Database['public']['Enums']['report_status'];
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          campus_id?: string | null;
+          conversation_id?: string | null;
+          created_at?: string;
+          details?: string | null;
+          id?: string;
+          listing_id?: string | null;
+          message_id?: string | null;
+          reason: Database['public']['Enums']['report_reason'];
+          reported_user_id?: string | null;
+          reporter_id: string;
+          status?: Database['public']['Enums']['report_status'];
+          updated_at?: string;
+        };
+        Update: {
+          campus_id?: string | null;
+          conversation_id?: string | null;
+          created_at?: string;
+          details?: string | null;
+          id?: string;
+          listing_id?: string | null;
+          message_id?: string | null;
+          reason?: Database['public']['Enums']['report_reason'];
+          reported_user_id?: string | null;
+          reporter_id?: string;
+          status?: Database['public']['Enums']['report_status'];
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'reports_campus_id_fkey';
+            columns: ['campus_id'];
+            isOneToOne: false;
+            referencedRelation: 'campuses';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'reports_conversation_id_fkey';
+            columns: ['conversation_id'];
+            isOneToOne: false;
+            referencedRelation: 'conversations';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'reports_listing_id_fkey';
+            columns: ['listing_id'];
+            isOneToOne: false;
+            referencedRelation: 'listings';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'reports_message_id_fkey';
+            columns: ['message_id'];
+            isOneToOne: false;
+            referencedRelation: 'messages';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'reports_reported_user_id_fkey';
+            columns: ['reported_user_id'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'reports_reporter_id_fkey';
+            columns: ['reporter_id'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
             referencedColumns: ['id'];
           },
         ];
@@ -537,8 +977,21 @@ export type Database = {
         Returns: Database['public']['Enums']['app_role'];
       };
       auth_campus_id: { Args: Record<PropertyKey, never>; Returns: string };
+      block_user: { Args: { p_user_id: string }; Returns: undefined };
       campus_id_for_email: { Args: { p_email: string }; Returns: string };
       check_email_domain: { Args: { p_email: string }; Returns: Json };
+      claim_push_notifications: {
+        Args: { p_ids?: string[]; p_limit?: number };
+        Returns: {
+          body: string;
+          data: Json;
+          id: string;
+          kind: Database['public']['Enums']['notification_kind'];
+          title: string;
+          tokens: string[];
+          user_id: string;
+        }[];
+      };
       complete_onboarding: {
         Args: { p_display_name: string; p_grad_year?: number; p_username: string };
         Returns: {
@@ -567,14 +1020,104 @@ export type Database = {
       };
       custom_access_token_hook: { Args: { event: Json }; Returns: Json };
       email_domain: { Args: { p_email: string }; Returns: string };
+      finish_push_notifications: {
+        Args: { p_dead_tokens?: string[]; p_results: Json };
+        Returns: undefined;
+      };
+      format_meetup_time: { Args: { p_time: string; p_timezone: string }; Returns: string };
+      format_usd: { Args: { p_cents: number }; Returns: string };
       hook_before_user_created: { Args: { event: Json }; Returns: Json };
       is_active_user: { Args: Record<PropertyKey, never>; Returns: boolean };
       is_api_request: { Args: Record<PropertyKey, never>; Returns: boolean };
       is_staff: { Args: Record<PropertyKey, never>; Returns: boolean };
       join_waitlist: { Args: { p_email: string; p_school_name?: string }; Returns: undefined };
+      listed_total_cents: {
+        Args: {
+          p_duration_minutes: number;
+          p_kind: Database['public']['Enums']['listing_kind'];
+          p_price_cents: number;
+          p_price_unit: Database['public']['Enums']['price_unit'];
+          p_quantity: number;
+        };
+        Returns: number;
+      };
       listing_search_vector: {
         Args: { p_category_id: string; p_description: string; p_title: string };
         Returns: unknown;
+      };
+      make_offer: {
+        Args: {
+          p_amount_cents: number;
+          p_conversation_id: string;
+          p_proposed_times?: string[];
+          p_quantity?: number;
+        };
+        Returns: string;
+      };
+      mark_notifications_read: { Args: { p_ids?: string[] }; Returns: undefined };
+      mark_read: { Args: { p_conversation_id: string }; Returns: undefined };
+      mentions_off_app_contact: { Args: { p_text: string }; Returns: boolean };
+      my_blocked_users: {
+        Args: Record<PropertyKey, never>;
+        Returns: {
+          avatar_path: string;
+          blocked_at: string;
+          display_name: string;
+          user_id: string;
+          username: string;
+        }[];
+      };
+      my_conversations: {
+        Args: { p_before?: string; p_conversation_id?: string; p_limit?: number };
+        Returns: {
+          created_at: string;
+          id: string;
+          is_blocked: boolean;
+          is_seller: boolean;
+          last_message_at: string;
+          last_message_preview: string;
+          last_message_sender_id: string;
+          listing_cover_thumb_path: string;
+          listing_duration_minutes: number;
+          listing_id: string;
+          listing_kind: Database['public']['Enums']['listing_kind'];
+          listing_negotiable: boolean;
+          listing_price_cents: number;
+          listing_price_unit: Database['public']['Enums']['price_unit'];
+          listing_quantity: number;
+          listing_status: Database['public']['Enums']['listing_status'];
+          listing_title: string;
+          other_avatar_path: string;
+          other_display_name: string;
+          other_last_read_at: string;
+          other_user_id: string;
+          other_username: string;
+          unread_count: number;
+        }[];
+      };
+      register_push_token: {
+        Args: { p_platform: Database['public']['Enums']['push_platform']; p_token: string };
+        Returns: undefined;
+      };
+      report_content: {
+        Args: {
+          p_details?: string;
+          p_listing_id?: string;
+          p_message_id?: string;
+          p_reason: Database['public']['Enums']['report_reason'];
+          p_user_id?: string;
+        };
+        Returns: string;
+      };
+      respond_to_offer: {
+        Args: {
+          p_accepted_time?: string;
+          p_action: string;
+          p_amount_cents?: number;
+          p_offer_id: string;
+          p_proposed_times?: string[];
+        };
+        Returns: string;
       };
       search_listings: {
         Args: {
@@ -622,6 +1165,16 @@ export type Database = {
           isSetofReturn: true;
         };
       };
+      start_conversation: { Args: { p_listing_id: string }; Returns: string };
+      unblock_user: { Args: { p_user_id: string }; Returns: undefined };
+      unread_counts: {
+        Args: Record<PropertyKey, never>;
+        Returns: {
+          conversations: number;
+          notifications: number;
+        }[];
+      };
+      unregister_push_token: { Args: { p_token: string }; Returns: undefined };
       valid_domains: { Args: { p_domains: string[] }; Returns: boolean };
     };
     Enums: {
@@ -630,7 +1183,20 @@ export type Database = {
       item_condition: 'new' | 'like_new' | 'good' | 'fair' | 'poor';
       listing_kind: 'item' | 'service';
       listing_status: 'draft' | 'active' | 'reserved' | 'sold' | 'archived';
+      message_kind: 'text' | 'image' | 'offer' | 'system';
+      notification_kind:
+        | 'message'
+        | 'offer_received'
+        | 'offer_countered'
+        | 'offer_accepted'
+        | 'offer_declined'
+        | 'offer_withdrawn'
+        | 'offer_expired';
+      offer_status: 'pending' | 'accepted' | 'declined' | 'countered' | 'withdrawn' | 'expired';
       price_unit: 'each' | 'session' | 'hour';
+      push_platform: 'ios' | 'android';
+      report_reason: 'scam' | 'prohibited' | 'harassment' | 'spam' | 'misleading' | 'other';
+      report_status: 'open' | 'resolved' | 'dismissed';
     };
     CompositeTypes: {
       [_ in never]: never;
@@ -747,7 +1313,21 @@ export const Constants = {
       item_condition: ['new', 'like_new', 'good', 'fair', 'poor'],
       listing_kind: ['item', 'service'],
       listing_status: ['draft', 'active', 'reserved', 'sold', 'archived'],
+      message_kind: ['text', 'image', 'offer', 'system'],
+      notification_kind: [
+        'message',
+        'offer_received',
+        'offer_countered',
+        'offer_accepted',
+        'offer_declined',
+        'offer_withdrawn',
+        'offer_expired',
+      ],
+      offer_status: ['pending', 'accepted', 'declined', 'countered', 'withdrawn', 'expired'],
       price_unit: ['each', 'session', 'hour'],
+      push_platform: ['ios', 'android'],
+      report_reason: ['scam', 'prohibited', 'harassment', 'spam', 'misleading', 'other'],
+      report_status: ['open', 'resolved', 'dismissed'],
     },
   },
 } as const;

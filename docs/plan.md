@@ -152,11 +152,21 @@ Each phase ends with its tests passing, a commit and a push.
   - `listings.seller_id`, `listings.campus_id`, `shops.owner_id` and `shops.campus_id` default to the signed-in user's values, so the generated insert types don't ask the app for them. The triggers still overwrite whatever the app sends.
 - _Done when:_ listings with photos can be created and found through search, and RLS tests show another campus can't see them. Met: the end-to-end test posts a photo listing, finds it from a classmate's account and confirms another campus gets no result.
 
-**Phase 2: Chat, offers, booking requests, notifications**
+**Phase 2: Chat, offers, booking requests, notifications (done)**
 
-- Migration 0003 and its RPCs (`make_offer`, `respond_to_offer`, `mark_read`, `block_user`), realtime broadcast triggers, and the `notify` function with Expo push.
-- App: inbox, chat (text, photos, offer cards with accept/decline/counter, service time requests), safety banner, notification center, block and report buttons.
-- _Done when:_ two users on the same campus negotiate to an accepted offer in realtime with push notifications, and anyone outside the thread is denied.
+- Migration 0003 (`20261226010000_chat_offers_notifications.sql`): conversations, messages, offers, blocks, reports, notifications and push tokens, with the RPCs `start_conversation`, `make_offer`, `respond_to_offer` (accept, decline, counter, withdraw), `mark_read`, `block_user`, `unblock_user`, `report_content`, `my_conversations` and `unread_counts`. Triggers keep inbox summaries and unread counts, write notifications and broadcast on private Realtime channels. A private `chat-media` bucket holds chat photos. pg_cron expires offers and retries pushes.
+- `notify` Edge Function (Hono): claims waiting notifications, sends them to Expo in batches of 100, records the outcome and deletes tokens Expo no longer accepts.
+- App: Inbox tab with an unread badge and Buying/Selling filter; chat with text, photos, offer cards (accept, counter, decline, withdraw), booking requests with up to three times, a safety banner, "Seen" and live updates; Message and Make an offer buttons on listings; notification center; report sheet; block and unblock from a chat or profile, and a Blocked people screen; push registration and taps that open the chat.
+- Tests: pgTAP for chat, offers, blocks, reports, notifications and Realtime authorization (137 assertions; 266 in all); 8 integration tests (live delivery, a negotiation seen by both sides, outsiders refused on every path including Realtime and chat photos, and the push pipeline against the database); Vitest for the push batching and the `notify` handler; Jest for the offer card, composer, inbox row and chat cache; two Playwright tests where two browsers negotiate an item to an accepted price and book a haircut, then block and report.
+- Changes from the original plan:
+  - Reports and `report_content` arrived in this migration rather than 0005, because the report button ships now. Phase 4 adds the moderation queue on top.
+  - Helpers that policies need live in a `private` schema that the API doesn't expose.
+  - The database calls `notify` through pg_net for each new notification, using a URL and secret kept in Vault. Without them (local development) notifications still appear in the app, but nothing is pushed. A cron job retries anything still waiting after a minute.
+  - The app builds booking time slots in the phone's time zone, and the server words confirmations in the campus's time zone. They match for students on campus.
+  - The inbox shows the latest 100 conversations, without paging.
+  - The app shares one Realtime channel per topic between screens, keeps it open for 10 seconds after the last screen leaves, and refetches whenever a channel (re)joins, so nothing sent during a reconnect is missed.
+  - Offers expire through a pg_cron job every 5 minutes. The app shows a lapsed offer as expired right away.
+- _Done when:_ two users on the same campus negotiate to an accepted offer in realtime with push notifications, and anyone outside the thread is denied. Met, with one limit: the end-to-end test has two browsers negotiate live from offer to counteroffer to acceptance, with the notifications showing in the app, and a classmate outside the chat is refused. The push pipeline is tested from the database through the `notify` code up to the call to Expo, with a fake Expo service, because Expo's push service can't be reached from this build environment. Delivery to a real phone needs the setup in the README.
 
 **Phase 3: Payments and Buyer Protection**
 

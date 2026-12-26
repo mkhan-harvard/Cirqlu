@@ -17,6 +17,7 @@ import {
   SegmentedControl,
   Text,
 } from '@/components/ui';
+import { useUnreadCounts } from '@/features/chat/queries';
 import { useListingSearch } from '@/features/listings/queries';
 import { useMyProfile } from '@/features/profile/queries';
 import { friendlyError } from '@/lib/errors';
@@ -32,6 +33,8 @@ export default function HomeScreen() {
   const router = useRouter();
   const { colors, spacing } = useTheme();
   const { data: profile } = useMyProfile();
+  const { data: unread } = useUnreadCounts();
+  const activity = unread?.notifications ?? 0;
   const firstName = profile?.display_name.split(' ')[0] ?? '';
 
   const [kind, setKind] = useState<ListingKind>('item');
@@ -53,6 +56,13 @@ export default function HomeScreen() {
           label="Search"
           onPress={() => router.navigate('/search')}
           testID="home-search"
+        />
+        <IconButton
+          icon={activity > 0 ? 'bellFilled' : 'bell'}
+          label={activity > 0 ? `Notifications, ${activity} new` : 'Notifications'}
+          color={activity > 0 ? 'accent' : 'text'}
+          onPress={() => router.push('/notifications')}
+          testID="home-notifications"
         />
       </View>
       <View style={{ gap: spacing.xs }}>

@@ -1,6 +1,8 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
+    // The Edge Function code it imports uses Deno-style imports with extensions.
+    "allowImportingTsExtensions": true,
     "types": ["node"]
   },
   "include": ["src", "vitest.config.ts"]

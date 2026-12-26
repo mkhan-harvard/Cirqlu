@@ -1,21 +1,28 @@
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
+import { useState } from 'react';
 import { View } from 'react-native';
 
 import { ListingGrid } from '@/components/listings/listing-grid';
+import { ReportSheet } from '@/components/safety/report-sheet';
 import {
+  ActionMenu,
   Avatar,
   Badge,
   Button,
   EmptyState,
   ErrorState,
+  IconButton,
   ListRow,
   LoadingState,
+  Notice,
   Text,
 } from '@/components/ui';
 import { useLiveListings } from '@/features/listings/queries';
 import { publicImageUrl } from '@/features/media/images';
 import { useProfile } from '@/features/profile/queries';
+import { useHaveBlocked, useSetBlocked, type ReportTarget } from '@/features/safety/queries';
 import { useShopByOwner } from '@/features/shops/queries';
+import { confirmAction } from '@/lib/confirm';
 import { friendlyError } from '@/lib/errors';
 import { usePullToRefresh } from '@/lib/use-pull-to-refresh';
 import { useAuth } from '@/providers/auth-provider';
@@ -32,6 +39,11 @@ export default function UserScreen() {
   const shop = useShopByOwner(id);
   const listings = useLiveListings(id ? { sellerId: id } : null);
   const { refreshing, onRefresh } = usePullToRefresh(listings.refetch);
+  const haveBlocked = useHaveBlocked(id);
+  const setBlocked = useSetBlocked();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [reportTarget, setReportTarget] = useState<ReportTarget | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   if (profile.isPending) return <LoadingState />;
   if (profile.isError) {
@@ -41,6 +53,32 @@ export default function UserScreen() {
   }
   const person = profile.data;
   const isMe = person.id === session?.user.id;
+  const firstName = person.display_name.split(' ')[0] ?? person.display_name;
+
+  const toggleBlock = async () => {
+    setError(null);
+    const blocking = !haveBlocked;
+    const ok = await confirmAction(
+      blocking
+        ? {
+            title: `Block ${firstName}?`,
+            message: `You won't see each other's listings or be able to message or make offers. ${firstName} won't be told.`,
+            confirmLabel: 'Block',
+            destructive: true,
+          }
+        : {
+            title: `Unblock ${firstName}?`,
+            message: 'You will see each other’s listings and can message again.',
+            confirmLabel: 'Unblock',
+          },
+    );
+    if (!ok) return;
+    try {
+      await setBlocked.mutateAsync({ userId: person.id, blocked: blocking });
+    } catch (e) {
+      setError(friendlyError(e));
+    }
+  };
   const facts = [
     person.username ? `@${person.username}` : null,
     person.grad_year ? `Class of ${person.grad_year}` : null,
@@ -60,6 +98,17 @@ export default function UserScreen() {
           <Badge label="Verified student" tone="success" icon="check" />
         </View>
       </View>
+      {haveBlocked ? (
+        <Notice
+          icon="block"
+          body={`You blocked ${firstName}. Their listings are hidden from you.`}
+        />
+      ) : null}
+      {error ? (
+        <Text variant="caption" color="danger">
+          {error}
+        </Text>
+      ) : null}
       {person.bio ? <Text>{person.bio}</Text> : null}
       <Text variant="small" color="textMuted">
         On Cirqlu since {memberSince.format(new Date(person.created_at))}
@@ -88,7 +137,42 @@ export default function UserScreen() {
 
   return (
     <>
-      <Stack.Screen options={{ title: person.display_name }} />
+      <Stack.Screen
+        options={{
+          title: person.display_name,
+          headerRight: isMe
+            ? undefined
+            : () => (
+                <IconButton
+                  icon="more"
+                  label="More options"
+                  onPress={() => setMenuOpen(true)}
+                  testID="profile-menu"
+                />
+              ),
+        }}
+      />
+      <ActionMenu
+        visible={menuOpen}
+        onClose={() => setMenuOpen(false)}
+        actions={[
+          {
+            label: `Report ${firstName}`,
+            icon: 'flag',
+            onPress: () =>
+              setReportTarget({ kind: 'user', userId: person.id, name: person.display_name }),
+            testID: 'menu-report',
+          },
+          {
+            label: haveBlocked ? `Unblock ${firstName}` : `Block ${firstName}`,
+            icon: 'block',
+            destructive: !haveBlocked,
+            onPress: () => void toggleBlock(),
+            testID: 'menu-block',
+          },
+        ]}
+      />
+      <ReportSheet target={reportTarget} onClose={() => setReportTarget(null)} />
       <ListingGrid
         listings={listings.data ?? []}
         header={header}
