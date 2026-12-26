@@ -2,7 +2,7 @@ import { writeFile } from 'node:fs/promises';
 
 import { expect } from '@playwright/test';
 
-import { byTestId, makePng, openTab, runId, signUp, test } from './helpers';
+import { byTestId, freshPage, makePng, openTab, runId, signUp, test } from './helpers';
 
 test('a student posts an item, a classmate finds and saves it, another campus cannot see it', async ({
   browser,
@@ -13,7 +13,7 @@ test('a student posts an item, a classmate finds and saves it, another campus ca
     page.screenshot({ path: testInfo.outputPath(`${name}.png`) });
 
   // The seller posts an item with a photo.
-  const seller = await (await browser.newContext()).newPage();
+  const seller = await freshPage(browser);
   await signUp(seller, `seller.${tag}@college.harvard.edu`, 'Sasha Seller');
   await openTab(seller, 'Sell');
   await expect(seller.getByText('Sell something')).toBeVisible();
@@ -51,7 +51,7 @@ test('a student posts an item, a classmate finds and saves it, another campus ca
   const listingId = new URL(seller.url()).pathname.split('/').pop()!;
 
   // A classmate sees it in the feed, finds it by search and saves it.
-  const buyer = await (await browser.newContext()).newPage();
+  const buyer = await freshPage(browser);
   await signUp(buyer, `buyer.${tag}@college.harvard.edu`, 'Blake Buyer');
   const cardName = `${title}, $15`;
   const card = byTestId(buyer, 'feed').getByRole('button', { name: cardName });
@@ -81,7 +81,7 @@ test('a student posts an item, a classmate finds and saves it, another campus ca
   ).toBeVisible();
 
   // A student at another school can't find it or open it.
-  const outsider = await (await browser.newContext()).newPage();
+  const outsider = await freshPage(browser);
   await signUp(outsider, `visitor.${tag}@demo.edu`, 'Dana Demo');
   await openTab(outsider, 'Search');
   await byTestId(outsider, 'search-input').fill(tag);

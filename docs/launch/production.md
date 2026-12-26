@@ -1,7 +1,7 @@
 # Setting up production
 
 This guide sets up the live Cirqlu: the Supabase project, the Edge Functions, Stripe in live
-mode, the store builds, the website and the console. Work through it in order. Each part
+mode, the store builds, the website, the web app and the console. Work through it in order. Each part
 ends with a check. Once it's done, [operations.md](operations.md) covers the alerts and what
 to do when one fires, [app-review.md](app-review.md) the account store reviewers use, and
 [store-listing.md](store-listing.md) the store pages and privacy answers.
@@ -20,8 +20,8 @@ for the setting's name if the place has moved.
 | Expo                                                    | EAS Build and Submit, push notifications        |                                                                                                                                                      |
 | A domain                                                | The website, the console, email                 | The examples below use `cirqlu.app`.                                                                                                                 |
 | Postmark or Resend                                      | Sign-in emails                                  | Supabase's built-in email is only for testing: it sends a few emails an hour.                                                                        |
-| A static host (Cloudflare Pages, Netlify or similar)    | The website and the console                     | It must let you set response headers.                                                                                                                |
-| Sentry, PostHog, AdMob                                  | Crash reports, analytics, ads                   | Each is optional: the app works without its key.                                                                                                     |
+| A static host (Cloudflare Pages, Netlify or similar)    | The website, the web app and the console        | It must let you set response headers.                                                                                                                |
+| Sentry, PostHog, AdMob, AdSense                         | Crash reports, analytics, ads                   | Each is optional: the app works without its key. AdSense is the web app's ad network, AdMob the phone apps'.                                         |
 | A team chat with incoming webhooks, a heartbeat service | Alerts                                          | See [operations.md](operations.md).                                                                                                                  |
 
 The Apple and Google organization accounts can take a few weeks to verify. Start them first.
@@ -193,11 +193,14 @@ JOBS_SECRET=<random>
 NOTIFY_SECRET=<random>
 EXPO_ACCESS_TOKEN=<token>                 # only if Expo's enhanced push security is on
 APP_URL=cirqlu://
+WEB_APP_URL=https://app.cirqlu.app/
 ```
 
 Make each random secret with `openssl rand -hex 32`. `APP_URL` is where Stripe's payout setup
 sends sellers back: `cirqlu://` for the store app (the default), `cirqlu-preview://` on the
-staging project, whose testers use preview builds. `PAYMENTS_PUBLIC_URL` is only needed if
+staging project, whose testers use preview builds. `WEB_APP_URL` is the web app's address
+(section 5): sellers who start payout setup in a browser go back there. Without it they're
+sent to `APP_URL` too. `PAYMENTS_PUBLIC_URL` is only needed if
 the payments function is served somewhere other than
 `https://<project-ref>.supabase.co/functions/v1/payments`. Then:
 
@@ -297,13 +300,19 @@ the card's bank requires it. Look at Radar's review queue weekly during the pilo
   Google requires apps to request production access: in the Google Pay & Wallet Console,
   complete the business profile, choose the gateway integration, and submit screenshots of
   the checkout. Ask for it well before launch.
+- **In the web app:** the card form offers Apple Pay and Google Pay only on domains
+  registered with Stripe. Under Settings > Payment methods > Payment method domains, add
+  `app.cirqlu.app` (and, in test mode, the staging web app's domain). If Stripe asks for
+  Apple's domain verification file, put it in `apps/mobile/public/.well-known/`, which the
+  build copies to the site.
 
 ### A live test
 
 Before launch, two staff members on the pilot campus run one real sale with a real card for
 a dollar or two: pay, hand off with the code, tap "All good", set up payouts, cash out. Then
 run a second sale and cancel it after paying. Check the ledger in the console against
-Stripe's dashboard, and both webhook endpoints' deliveries.
+Stripe's dashboard, and both webhook endpoints' deliveries. Make one of the sales in the web
+app, with payout setup started there.
 
 ## 4. The app: builds and store submission
 
@@ -388,7 +397,7 @@ and [app-review.md](app-review.md).
 and an ad hoc build for iPhones registered with `eas device:create`. For wider testing, use
 TestFlight and Play's internal track with production builds.
 
-## 5. The website and the console
+## 5. The website, the web app and the console
 
 ### The website
 
@@ -406,6 +415,42 @@ and `app-ads.txt`. The stores link to it, and AdMob reads `app-ads.txt` from it.
 
 **Check:** `https://cirqlu.app/app-ads.txt` shows the AdMob line, and `/privacy/`,
 `/terms/`, `/delete-account/` and `/support/` load.
+
+### The web app
+
+The web app is the marketplace in a browser (`apps/mobile`, exported as a single-page app) on
+its own subdomain, such as `app.cirqlu.app`. Students sign in with the same campus email code.
+
+1. In the host's build settings (or wherever you build it), set the same values as the store
+   app's production environment in section 4: `EXPO_PUBLIC_SUPABASE_URL`,
+   `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY` (`pk_live_…`),
+   `EXPO_PUBLIC_SUPPORT_EMAIL`, `EXPO_PUBLIC_WEBSITE_URL`, and Sentry's DSN and PostHog's key
+   if you use them. Add `EXPO_PUBLIC_APP_ENV=production` and the AdSense settings from
+   section 6.
+2. Build it, from the repo root after `pnpm install`:
+
+   ```bash
+   pnpm --filter @cirqlu/mobile build:web
+   ```
+
+   The build reads only those environment variables, never a `.env` file, and stops if one is
+   missing, a test key or a local address. It writes the site to `apps/mobile/dist`.
+
+3. Publish `apps/mobile/dist` at `https://app.cirqlu.app`. Every address in the app must
+   serve `index.html`: Cloudflare Pages does that by itself when the build has no `404.html`
+   (it doesn't); on Netlify, add a `_redirects` file to `apps/mobile/public` with the line
+   `/* /index.html 200`; elsewhere, turn on the host's single-page app fallback.
+4. Set `WEB_APP_URL` in the functions' secrets (section 2) and register the domain with
+   Stripe (section 3).
+5. For readable error reports, upload each build's source maps to Sentry from `apps/mobile`,
+   with `SENTRY_ORG`, `SENTRY_PROJECT` and `SENTRY_AUTH_TOKEN` set:
+
+   ```bash
+   npx sentry-expo-upload-sourcemaps dist
+   ```
+
+**Check:** sign in at `https://app.cirqlu.app`, open a listing from a shared link, reload the
+page, and check the browser console shows no blocked requests.
 
 ### The console
 
@@ -439,6 +484,17 @@ The website's is the same without the Supabase address. Exported pages carry inl
 hence `'unsafe-inline'`; replacing it with the scripts' hashes is stricter. Check the browser
 console for blocked requests after deploying.
 
+The web app's build brings its own `_headers` (`apps/mobile/public/_headers`): HTTPS only, no
+framing by other sites, no plugins, and no camera, microphone or location. Its policy doesn't
+limit where scripts and connections go, because AdSense loads scripts from many Google hosts
+that change over time and only supports policies with a fresh nonce on every response, which
+a static host can't add. If the web app runs without ads, a stricter policy works: scripts
+from `'self'`, `https://js.stripe.com` and `https://*.js.stripe.com`; frames from those and
+`https://hooks.stripe.com`; connections to the Supabase project (`https://` and `wss://`),
+the functions, `https://api.stripe.com`, Sentry and PostHog; styles `'self' 'unsafe-inline'`
+(React Native Web adds styles at run time); images from `'self'`, `data:`, `blob:` and the
+Supabase project.
+
 ## 6. Crash reports, analytics and ads
 
 - **Alerts:** set up the webhook, heartbeat, Stripe emails, Sentry rules and uptime checks in
@@ -453,6 +509,23 @@ console for blocked requests after deploying.
   are live, and publish the GDPR and US state privacy messages under Privacy & messaging (the
   app shows Google's form where one applies). Under Blocking controls, consider blocking
   categories that don't belong next to students' listings, such as dating and gambling.
+- **AdSense** (the web app's ads):
+  1. Sign up with the company's Google account, add the site `cirqlu.app` and wait for
+     Google's review. Ads on `app.cirqlu.app` count as the same site. Google's crawler can't
+     sign in, so it reviews the website and can't read the pages behind the sign-in; ads there
+     are matched less closely to the page and may fill less often.
+  2. Set `SITE_ADSENSE_PUBLISHER_ID` (`pub-…`) in the website's build, which then serves
+     `https://cirqlu.app/ads.txt`.
+  3. Under Ads > By ad unit, create two display ad units, one for the feed and one for listing
+     pages. Set `EXPO_PUBLIC_ADSENSE_CLIENT` (`ca-pub-…`), `EXPO_PUBLIC_ADSENSE_FEED_SLOT`
+     and `EXPO_PUBLIC_ADSENSE_LISTING_SLOT` in the web app's build.
+  4. Turn Auto ads off for the site. The web app places its own two units, and Auto ads would
+     add ads anywhere, chat and checkout included.
+  5. Under Privacy & messaging, publish a European regulations message and a US state
+     regulations message for the site. Google shows them in the web app where they apply, and
+     Me > Ad privacy shows the European one again.
+  6. Under Blocking controls, block the same categories as in AdMob. AdSense has no content
+     rating setting, so this is how the web app keeps ads suitable.
 
 What the policies promise, and what keeps each promise:
 
@@ -477,8 +550,11 @@ What the policies promise, and what keeps each promise:
 - [ ] The live test sale and the cancelled sale reconciled against Stripe.
 - [ ] Policies reviewed by a lawyer and published on the website; `app-ads.txt` live.
 - [ ] Console published with its headers; staff allowlisted and signed in.
+- [ ] Web app published with its headers; a shared link and a reload work; `WEB_APP_URL` set;
+      its domain registered with Stripe.
 - [ ] Production builds submitted; review account set up ([app-review.md](app-review.md));
       store pages and privacy answers filled in ([store-listing.md](store-listing.md)).
-- [ ] Sentry, PostHog and AdMob settings checked against the table above.
+- [ ] Sentry, PostHog, AdMob and AdSense settings checked against the table above; AdSense
+      approved, `ads.txt` live, Auto ads off.
 - [ ] The support inbox has an owner, and someone on staff can decide disputes every day.
 - [ ] The pilot campus, its meetup spots and founding sellers ready ([pilot-plan.md](pilot-plan.md)).

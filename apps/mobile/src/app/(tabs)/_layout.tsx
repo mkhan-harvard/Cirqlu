@@ -4,15 +4,14 @@ import { useCallback, useEffect } from 'react';
 import type { ColorValue } from 'react-native';
 
 import { Icon, type IconName } from '@/components/ui';
-import { useAccountLive } from '@/features/account/queries';
-import { useInboxLive, useUnreadCounts } from '@/features/chat/queries';
+import { useUnreadCounts } from '@/features/chat/queries';
 import {
   configurePushHandling,
   registerForPush,
   useNotificationTaps,
 } from '@/features/notifications/push';
 import { notificationHref, type NotificationTarget } from '@/features/notifications/targets';
-import { useTheme } from '@/theme';
+import { useIsDesktop, useTheme } from '@/theme';
 
 function tabIcon(outline: IconName, filled: IconName) {
   return function TabIcon({ color, focused }: { color: ColorValue; focused: boolean }) {
@@ -23,14 +22,13 @@ function tabIcon(outline: IconName, filled: IconName) {
 export default function TabsLayout() {
   const { colors } = useTheme();
   const router = useRouter();
+  const desktop = useIsDesktop();
   const unread = useUnreadCounts();
   const unreadChats = unread.data?.conversations ?? 0;
 
-  // While signed in: keep the inbox, badges and account status live, register this phone
-  // for pushes if the person already allowed them (the Inbox asks), and open what a tapped
-  // push is about.
-  useInboxLive();
-  useAccountLive();
+  // Register this phone for pushes if the person already allowed them (the Inbox asks), and
+  // open what a tapped push is about. (The inbox and account status stay live from the root
+  // layout, so they do on any screen opened from a link too.)
   useEffect(() => {
     configurePushHandling();
     void registerForPush().catch(() => undefined);
@@ -43,6 +41,8 @@ export default function TabsLayout() {
 
   return (
     <Tabs
+      // In a wide browser window the side menu (SideNav) takes the tab bar's place.
+      tabBar={desktop ? hiddenTabBar : undefined}
       screenOptions={{
         headerShown: false,
         tabBarActiveTintColor: colors.primary,
@@ -77,4 +77,8 @@ export default function TabsLayout() {
       />
     </Tabs>
   );
+}
+
+function hiddenTabBar() {
+  return null;
 }

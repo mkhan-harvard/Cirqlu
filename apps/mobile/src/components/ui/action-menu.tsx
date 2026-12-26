@@ -1,10 +1,13 @@
 import { Modal, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { maxContentWidth, useTheme } from '@/theme';
+import { maxContentWidth, useIsDesktop, useTheme } from '@/theme';
 
 import { Icon, type IconName } from './icon';
 import { Text } from './text';
+
+/** How wide the menu is when it opens in the middle of a desktop window. */
+const DIALOG_WIDTH = 420;
 
 export type MenuAction = {
   label: string;
@@ -14,7 +17,10 @@ export type MenuAction = {
   testID?: string;
 };
 
-/** A list of actions that slides up from the bottom, like a native action sheet. */
+/**
+ * A list of actions that slides up from the bottom, like a native action sheet. In the
+ * desktop layout it opens in the middle of the window.
+ */
 export function ActionMenu({
   visible,
   actions,
@@ -25,9 +31,16 @@ export function ActionMenu({
   onClose: () => void;
 }) {
   const { colors, radii, spacing } = useTheme();
+  const desktop = useIsDesktop();
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <View style={{ flex: 1, backgroundColor: colors.overlay, justifyContent: 'flex-end' }}>
+      <View
+        style={{
+          flex: 1,
+          backgroundColor: colors.overlay,
+          justifyContent: desktop ? 'center' : 'flex-end',
+        }}
+      >
         {/* Behind the menu rather than around it, so its buttons aren't nested in this one. */}
         <Pressable
           accessibilityRole="button"
@@ -37,7 +50,11 @@ export function ActionMenu({
         />
         <SafeAreaView
           edges={['bottom']}
-          style={{ width: '100%', maxWidth: maxContentWidth, alignSelf: 'center' }}
+          style={{
+            width: '100%',
+            maxWidth: desktop ? DIALOG_WIDTH : maxContentWidth,
+            alignSelf: 'center',
+          }}
         >
           <View
             accessibilityRole="menu"

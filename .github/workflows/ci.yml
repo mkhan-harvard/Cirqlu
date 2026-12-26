@@ -16,7 +16,7 @@ jobs:
   checks:
     name: Format, lint, typecheck, unit tests
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     services:
       # Stripe's API simulator, for the tests that check the Stripe SDK calls.
       stripe-mock:
@@ -46,6 +46,20 @@ jobs:
       # below make a release build with sample settings.
       - name: Build the website (a static site)
         run: pnpm --filter @cirqlu/site build
+      # A production build of the web app with sample settings, nothing secret: the build
+      # refuses to finish while a setting is missing, a test key or a local address.
+      - name: Build the web app (a single-page app)
+        env:
+          EXPO_PUBLIC_APP_ENV: production
+          EXPO_PUBLIC_SUPABASE_URL: https://sample-project.supabase.co
+          EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_sample
+          EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY: pk_live_sample
+          EXPO_PUBLIC_WEBSITE_URL: https://cirqlu.app
+          EXPO_PUBLIC_SUPPORT_EMAIL: support@cirqlu.app
+          EXPO_PUBLIC_ADSENSE_CLIENT: ca-pub-0000000000000000
+          EXPO_PUBLIC_ADSENSE_FEED_SLOT: '1111111111'
+          EXPO_PUBLIC_ADSENSE_LISTING_SLOT: '2222222222'
+        run: pnpm --filter @cirqlu/mobile build:web
 
   database:
     name: Database, integration and browser tests

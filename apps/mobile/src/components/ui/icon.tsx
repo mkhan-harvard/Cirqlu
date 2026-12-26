@@ -27,6 +27,7 @@ const icons = {
   mail: { ios: 'envelope', android: 'mail', web: 'mail' },
   school: { ios: 'graduationcap', android: 'school', web: 'school' },
   chevronRight: { ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' },
+  chevronLeft: { ios: 'chevron.left', android: 'chevron_left', web: 'chevron_left' },
   back: { ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' },
   logout: {
     ios: 'rectangle.portrait.and.arrow.right',

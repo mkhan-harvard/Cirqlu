@@ -2,6 +2,7 @@ import { useColorScheme } from 'react-native';
 
 import { darkColors, lightColors, radii, spacing, typography, type ColorTokens } from './tokens';
 
+export * from './layout';
 export * from './tokens';
 
 export type Theme = {

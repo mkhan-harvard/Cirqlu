@@ -6,6 +6,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { formatMeetupTime, formatPrice, type OfferTerms } from '@cirqlu/shared';
 
 import { Composer } from '@/components/chat/composer';
+import { InboxPane } from '@/components/chat/inbox-pane';
 import { ListingStrip } from '@/components/chat/listing-strip';
 import { MessageBubble, SystemNotice } from '@/components/chat/message-bubble';
 import { OfferCard, type OfferListing } from '@/components/chat/offer-card';
@@ -47,13 +48,49 @@ import { useHaveBlocked, useSetBlocked, type ReportTarget } from '@/features/saf
 import { confirmAction } from '@/lib/confirm';
 import { friendlyError } from '@/lib/errors';
 import { useAuth } from '@/providers/auth-provider';
-import { maxContentWidth, useTheme } from '@/theme';
+import { maxContentWidth, useIsDesktop, useTheme } from '@/theme';
 
 /** How far apart two messages can be and still share one timestamp. */
 const GROUP_GAP_MS = 5 * 60_000;
 
 export default function ChatScreen() {
   const { id, compose } = useLocalSearchParams<{ id: string; compose?: string }>();
+  const router = useRouter();
+  const { colors } = useTheme();
+  const desktop = useIsDesktop();
+  const thread = <ChatThread id={id} startWithOffer={compose === 'offer'} desktop={desktop} />;
+
+  // Desktop: the inbox stays on the left, and picking another conversation swaps the chat
+  // beside it. The header moves into the chat's own pane.
+  return (
+    <>
+      <Stack.Screen options={{ headerShown: !desktop }} />
+      {desktop ? (
+        <View style={{ flex: 1, flexDirection: 'row', backgroundColor: colors.background }}>
+          <InboxPane
+            selectedId={id}
+            onOpen={(next) => {
+              if (next !== id) router.setParams({ id: next, compose: undefined });
+            }}
+          />
+          <View style={{ flex: 1 }}>{thread}</View>
+        </View>
+      ) : (
+        thread
+      )}
+    </>
+  );
+}
+
+function ChatThread({
+  id,
+  startWithOffer,
+  desktop,
+}: {
+  id: string;
+  startWithOffer: boolean;
+  desktop: boolean;
+}) {
   const conversation = useConversation(id);
 
   if (conversation.isPending) return <LoadingState />;
@@ -68,15 +105,25 @@ export default function ChatScreen() {
       </>
     );
   }
-  return <Chat conversation={conversation.data} startWithOffer={compose === 'offer'} />;
+  return (
+    <Chat
+      // Each conversation starts with its own state (drafts, open sheets, errors).
+      key={conversation.data.id}
+      conversation={conversation.data}
+      startWithOffer={startWithOffer}
+      desktop={desktop}
+    />
+  );
 }
 
 function Chat({
   conversation,
   startWithOffer,
+  desktop,
 }: {
   conversation: ConversationSummary;
   startWithOffer: boolean;
+  desktop: boolean;
 }) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -348,6 +395,30 @@ function Chat({
           ),
         }}
       />
+      {desktop ? (
+        <View
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: spacing.sm,
+            paddingLeft: spacing.xl,
+            paddingRight: spacing.sm,
+            paddingVertical: spacing.sm,
+            borderBottomWidth: 1,
+            borderBottomColor: colors.border,
+          }}
+        >
+          <Text variant="heading" numberOfLines={1} style={{ flex: 1 }} accessibilityRole="header">
+            {otherName}
+          </Text>
+          <IconButton
+            icon="more"
+            label="More options"
+            onPress={() => setMenuOpen(true)}
+            testID="chat-menu"
+          />
+        </View>
+      ) : null}
       <ListingStrip
         conversation={conversation}
         onPress={() =>

@@ -1,0 +1,13 @@
+# Response headers for the web app, read by Cloudflare Pages and Netlify (copied into dist/
+# by `pnpm build:web`; other hosts need them set in their own settings). Why the policy
+# doesn't limit scripts: docs/launch/production.md, "The web app".
+/*
+  Content-Security-Policy: object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=()
+
+# File names under _expo/static carry a hash of their contents, so they never change.
+/_expo/static/*
+  Cache-Control: public, max-age=31536000, immutable

@@ -12,10 +12,13 @@ export function ConversationRow({
   conversation,
   me,
   onPress,
+  selected,
 }: {
   conversation: ConversationSummary;
   me: string;
   onPress: () => void;
+  /** Beside an open chat (the desktop layout): whether this is the one open. */
+  selected?: boolean;
 }) {
   const { colors, radii, spacing } = useTheme();
   const unread = conversation.unread_count;
@@ -42,6 +45,13 @@ export function ConversationRow({
         alignItems: 'center',
         gap: spacing.md,
         paddingVertical: spacing.md,
+        ...(selected === undefined
+          ? {}
+          : {
+              paddingHorizontal: spacing.sm,
+              borderRadius: radii.md,
+              backgroundColor: selected ? colors.primarySoft : 'transparent',
+            }),
         opacity: pressed ? 0.6 : 1,
       })}
     >

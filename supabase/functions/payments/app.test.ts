@@ -9,7 +9,11 @@ import { createPaymentsApp } from './app.ts';
 const PUBLIC_URL = 'https://ref.supabase.co/functions/v1/payments';
 
 function setup(
-  options: { students?: Record<string, Student>; store?: ReturnType<typeof stubStore> } = {},
+  options: {
+    students?: Record<string, Student>;
+    store?: ReturnType<typeof stubStore>;
+    webAppUrl?: string;
+  } = {},
 ) {
   const stripe = createFakeStripe({ webhookSecret: 'whsec_test' });
   const store = options.store ?? stubStore();
@@ -23,6 +27,7 @@ function setup(
     authenticate: async (token) => students[token] ?? null,
     publicUrl: `${PUBLIC_URL}/`,
     appUrl: 'cirqlu://',
+    webAppUrl: options.webAppUrl,
   });
   const post = (path: string, body: unknown = {}, token: string | null = 'buyer-token') =>
     app.request(`/payments${path}`, {
@@ -288,6 +293,33 @@ describe('payments: payouts', () => {
     expect(done.headers.get('Location')).toBe('cirqlu://earnings?onboarding=done');
     const retry = await app.request('/payments/payouts/return?retry=1');
     expect(retry.headers.get('Location')).toBe('cirqlu://earnings?onboarding=retry');
+  });
+
+  it('sends sellers who started in the web app back to the web app', async () => {
+    const { app, post } = setup({ webAppUrl: 'https://app.cirqlu.test' });
+
+    const response = await post('/payouts/onboarding', { platform: 'web' }, 'seller-token');
+    const { url } = (await response.json()) as { url: string };
+    const link = new URL(url);
+    expect(link.searchParams.get('return_url')).toBe(`${PUBLIC_URL}/payouts/return?to=web`);
+    expect(link.searchParams.get('refresh_url')).toBe(
+      `${PUBLIC_URL}/payouts/return?retry=1&to=web`,
+    );
+
+    const done = await app.request('/payments/payouts/return?to=web');
+    expect(done.headers.get('Location')).toBe('https://app.cirqlu.test/earnings?onboarding=done');
+    const retry = await app.request('/payments/payouts/return?retry=1&to=web');
+    expect(retry.headers.get('Location')).toBe('https://app.cirqlu.test/earnings?onboarding=retry');
+  });
+
+  it('sends everyone back to the phone app when the web app has no address set', async () => {
+    const { app, post } = setup();
+
+    const response = await post('/payouts/onboarding', { platform: 'web' }, 'seller-token');
+    const { url } = (await response.json()) as { url: string };
+    expect(new URL(url).searchParams.get('return_url')).toBe(`${PUBLIC_URL}/payouts/return`);
+    const done = await app.request('/payments/payouts/return?to=web');
+    expect(done.headers.get('Location')).toBe('cirqlu://earnings?onboarding=done');
   });
 
   it('checks the account with Stripe and pays out what was waiting for it', async () => {

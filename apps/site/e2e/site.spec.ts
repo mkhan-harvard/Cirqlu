@@ -78,6 +78,14 @@ test('app-ads.txt names the AdMob publisher', async ({ request }) => {
   );
 });
 
+test('ads.txt names the AdSense publisher', async ({ request }) => {
+  const response = await request.get('/ads.txt');
+  expect(response.status()).toBe(200);
+  expect(await response.text()).toBe(
+    'google.com, pub-6543210987654321, DIRECT, f08c47fec0942fa0\n',
+  );
+});
+
 test('robots.txt and the sitemap use the site address', async ({ request }) => {
   expect(await (await request.get('/robots.txt')).text()).toContain(
     'Sitemap: https://example.com/sitemap.xml',

@@ -32,6 +32,7 @@ export default defineConfig({
       SITE_EFFECTIVE_DATE: 'September 1, 2027',
       SITE_URL: 'https://example.com',
       SITE_ADMOB_PUBLISHER_ID: 'pub-1234567890123456',
+      SITE_ADSENSE_PUBLISHER_ID: 'pub-6543210987654321',
       SITE_PLAY_STORE_URL: 'https://play.google.com/store/apps/details?id=com.cirqlu.app',
     },
   },

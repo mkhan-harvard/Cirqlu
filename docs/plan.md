@@ -10,6 +10,7 @@ The repo (`mkhan-harvard/Cirqlu`) started empty, so this is a greenfield build. 
 - **Supabase** backend: Postgres, Auth, Storage, Realtime, Edge Functions.
 - Ads: **promoted listings** (the seller pays only if the item sells) and **Google AdMob**. No local-business ad portal in v1.
 - Services are booked by **request-a-time**: the buyer proposes up to 3 times and the provider accepts one. No availability calendar in v1.
+- Added after Phase 6: a **web app**, the same Expo app in a browser with a desktop layout, and **Google AdSense** for its ads (Phase 7).
 
 Each phase ends with a commit and push. Pilot campus: Harvard (`harvard.edu` and its subdomains), going by the repo name. Changing it means editing one seed row.
 
@@ -29,7 +30,7 @@ Each phase ends with a commit and push. Pilot campus: Harvard (`harvard.edu` and
 | Trust & safety   | Report and block, prohibited-item screening, rate limits, in-app account deletion, admin console.                                                                                                                                                                                        |
 | Revenue          | Buyer protection fee, promoted listings, AdMob.                                                                                                                                                                                                                                          |
 
-Not in v1: shipping, availability calendar, local-business ads, a web version of the marketplace, instant payouts, currencies other than USD.
+Not in v1: shipping, availability calendar, local-business ads, instant payouts, currencies other than USD. A web version was also left out at first; Phase 7 added it.
 
 ## How a protected sale works
 
@@ -255,6 +256,47 @@ Each phase ends with its tests passing, a commit and a push.
   - Store screenshots aren't made here: they need a device build with real photos. `docs/launch/store-listing.md` lists the shots.
 - _Done when:_ everything a launch needs from the code and the docs is in the repo. Met. What's left needs accounts, money or decisions only the team can make: the production Supabase project, Stripe live mode, the Apple and Google accounts and builds, a lawyer's review of the policies, the AdMob, Sentry and PostHog keys, and checks on real phones (test ads, Apple Pay, Google Pay, push notifications). `docs/launch/production.md` walks through them.
 
+**Phase 7: The web app (done)**
+
+Not in the original plan. The marketplace runs in a browser as the same Expo app, so its rules, data and payments are the ones the phone apps use. What differs is the layout, the payment form, where payout setup returns to, and the ads.
+
+- Desktop layout, for windows 1024 px wide and up (`src/theme/layout.ts`). Phones in a browser keep the phone layout.
+  - A side menu (`components/app/side-nav.tsx`) replaces the tab bar, with the unread count on Inbox.
+  - Listing grids hold as many cards of at least 200 px as fit, up to 5 to a row (3 to 5 on a laptop, 2 on a phone), with the feed's ad after every five rows.
+  - The inbox stays beside the open chat (`components/chat/inbox-pane.tsx`).
+  - A listing's photos sit beside its details.
+  - Sheets open as dialogs in the middle of the window.
+- Card payments in the browser: the checkout page holds Stripe's Payment Element (`features/orders/pay.web.tsx`, with `@stripe/react-stripe-js`) where the phone apps open PaymentSheet. Amounts still come from `quote_checkout`, and payment status still comes from the webhook. For tests, the functions' dev server serves a stand-in for Stripe.js (`_shared/fake-stripe-js.js`) with test cards that pay or are declined.
+- Payout setup from the browser: the app tells the `payments` function it's the web app, and Stripe's form sends the seller back to the web app's Earnings page (`WEB_APP_URL`) instead of `cirqlu://earnings`. Stripe's form opens in the same tab, and Earnings says whether setup finished.
+- AdSense (`features/ads/adsense.ts`, `components/ads/adsense-unit.tsx`), in the same places as AdMob in the phone apps: the home feed and other people's listing pages.
+  - The script loads after sign-in and onboarding. Each ad is labeled "Advertisements", and a unit Google leaves empty takes no space.
+  - Builds other than production ask for test ads (`data-adtest`), which AdSense doesn't count or pay for.
+  - Consent comes from Google's privacy messages, set up in AdSense. Where the GDPR applies, Me > Ad privacy shows Google's message again. In US states Google adds its own opt-out link.
+  - The website serves `ads.txt` from `SITE_ADSENSE_PUBLISHER_ID`.
+- Release build: `pnpm --filter @cirqlu/mobile build:web` (`scripts/build-web.ts`).
+  - It first checks the settings (`scripts/web-release.ts`): a production or preview build, https addresses, a live Stripe key in production, no stand-in Stripe.js, and all three AdSense settings or none.
+  - It then exports a single-page app to `apps/mobile/dist`, ignoring `.env` files so local settings can't end up in a release, and checks the result. The phone apps' AdMob IDs aren't needed.
+  - `public/_headers` sets the security headers and long caching for hashed files. Cloudflare Pages and Netlify read it.
+- Tests:
+  - Jest for the grid rows and the release settings check (191 in the app).
+  - Vitest for where payout setup sends sellers back (96 in the functions) and for the website's `ads.txt` setting.
+  - Playwright:
+    - a desktop test (side menu, grid, inbox beside the chat, photos beside details, dialogs, card checkout);
+    - an ads test with a stand-in for AdSense (labeled test ads, the ad unit's settings, Ad privacy only where the GDPR applies);
+    - the order and promotion tests, which now pay with a card on the checkout page (14 app end-to-end tests);
+    - `ads.txt` (14 website tests).
+  - CI builds the web app with sample production settings.
+- Changes from the original plan:
+  - The plan left a web version out of v1. It's now built, and the phone apps are unchanged.
+  - The web app has its own address (for example `app.cirqlu.app`). The website stays at `cirqlu.app` with the policies, `app-ads.txt` and now `ads.txt`.
+  - Ads in the browser come from AdSense, not AdMob. AdSense reviews a site before it shows ads, and its crawler can't sign in. So the review goes through the website on the same domain, and ads in the signed-in app may fill less often. Auto ads stay off, so ads appear only in the two places above.
+  - Ads are labeled "Advertisements" because AdSense allows only "Advertisements" or "Sponsored Links".
+  - The web app's security headers don't limit scripts. AdSense supports only nonce-based policies, which a static host can't add to each response. Without AdSense, a stricter policy can be used (`docs/launch/production.md`).
+  - There's no QR scanner in the browser: the seller types the buyer's code.
+  - The build has no `404.html`, so Cloudflare Pages serves `index.html` for any path that isn't a file, and the app routes it. Netlify needs a `_redirects` rule instead.
+  - Apple Pay and Google Pay in the browser need the web app's domain registered with Stripe as a payment method domain.
+- _Done when:_ (set for this phase) a student on a laptop can do what they do on a phone: post, search, chat, buy with a card, hand off, get paid, and see ads. Met against the stand-ins for Stripe.js and AdSense: the app's end-to-end tests run in the browser, from sign-up through cash out. Not checked here: Stripe's real Payment Element, because this environment can't reach js.stripe.com, and real AdSense ads, which need an approved AdSense account.
+
 ## Verification
 
 - **Database:** pgTAP tests through `supabase test db`. They cover:
@@ -266,13 +308,13 @@ Each phase ends with its tests passing, a commit and a push.
   A separate race test with two database connections proves only one buyer gets the last item.
 
 - **Edge Functions:** Vitest on the Hono handlers with a fake Stripe that signs webhook payloads with a test secret, plus the Stripe adapter against stripe-mock (in Docker locally, a service in CI). Integration tests run the same handlers against local Supabase and check database and ledger state after each step, and that replaying a webhook is harmless.
-- **Mobile:** `tsc --noEmit`, ESLint, and Jest with React Native Testing Library for hooks and components. Playwright drives the Expo **web** build against local Supabase and the payment functions' dev server: sign-up through the local mail catcher, then create a listing, chat, make an offer, buy, hand off, review and cash out. It takes screenshots for visual review.
+- **Mobile:** `tsc --noEmit`, ESLint, and Jest with React Native Testing Library for hooks and components. Playwright drives the Expo **web** build against local Supabase and the payment functions' dev server: sign-up through the local mail catcher, then create a listing, chat, make an offer, buy, hand off, review and cash out. Stand-ins for Stripe.js and AdSense let it pay with test cards and check the ads without reaching Stripe or Google, and a laptop-sized window checks the desktop layout. It takes screenshots for visual review.
 - **On your machine:**
   - EAS development build on your phone.
   - Stripe test mode with `stripe listen --forward-to <local webhook URL>`.
   - Test cards for success, 3DS, decline and dispute.
   - Connect Express test onboarding.
-- **CI:** GitHub Actions runs format, lint, typecheck and unit tests (with stripe-mock) and builds the console and the website, then starts local Supabase and runs the database type-drift check, SQL lint, pgTAP, integration tests and the Playwright tests (app, console, website) on every push.
+- **CI:** GitHub Actions runs format, lint, typecheck and unit tests (with stripe-mock) and builds the console, the website and the web app, then starts local Supabase and runs the database type-drift check, SQL lint, pgTAP, integration tests and the Playwright tests (app, console, website) on every push.
 
 ## Accounts you'll need, and when
 
@@ -282,6 +324,7 @@ Each phase ends with its tests passing, a commit and a push.
 | Phase 3    | Stripe account with Connect (Express) enabled, and test API keys                                                                                                                   |
 | Phase 5    | Google AdMob account and iOS/Android app IDs; Sentry and PostHog projects                                                                                                          |
 | Phase 6    | Supabase production project, Apple Developer Program ($99/yr), Google Play Console ($25 one-time), Expo/EAS account, a domain plus an SMTP provider, lawyer review of the policies |
+| Phase 7    | Google AdSense account, approved for the website's domain; a static host for the web app (Cloudflare Pages or Netlify) at a subdomain such as `app.cirqlu.app`                     |
 
 ## References
 

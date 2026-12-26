@@ -1,6 +1,15 @@
 import { expect, type Page } from '@playwright/test';
 
-import { byTestId, fakeStripe, payInStripe, postItem, runId, student, test } from './helpers';
+import {
+  CARDS,
+  byTestId,
+  fakeStripe,
+  payWithCard,
+  postItem,
+  runId,
+  student,
+  test,
+} from './helpers';
 
 test('a classmate buys with Buy now, the code changes hands at the meetup, and the seller cashes out', async ({
   browser,
@@ -32,10 +41,14 @@ test('a classmate buys with Buy now, the code changes hands at the meetup, and t
   await expect(buyer.getByTestId('meetup-sheet')).toBeHidden();
   await shot(buyer, '01-checkout');
 
-  // Pay sets up the payment; Stripe takes it and its webhook marks the order paid. Bea's
-  // checkout turns into the order by itself.
-  await byTestId(buyer, 'pay-button').click();
-  await payInStripe(orderId);
+  // Bea's first card is declined: Stripe's message shows, and nothing is paid.
+  await payWithCard(buyer, CARDS.declined);
+  await expect(buyer.getByText('Your card was declined.')).toBeVisible();
+  await expect(byTestId(buyer, 'pay-button')).toBeEnabled();
+
+  // Another card goes through. Stripe's webhook marks the order paid, and Bea's checkout
+  // turns into the order.
+  await payWithCard(buyer, CARDS.visa);
   await expect(byTestId(buyer, 'order-guidance')).toContainText('Paid. Now meet Sam');
   await expect(buyer).toHaveURL(new RegExp(`/order/${orderId}$`));
 
@@ -75,18 +88,22 @@ test('a classmate buys with Buy now, the code changes hands at the meetup, and t
   await expect(byTestId(buyer, 'my-review')).toBeVisible();
   await shot(buyer, '03-complete');
 
-  // Sam's money waits for payout setup. Stripe's form opens in a popup (the fake fills
-  // it in), comes back to the app and closes, and the money moves to Sam's account.
+  // Sam's money waits for payout setup. The web app goes to Stripe's form in the same tab
+  // (the fake fills it in), Stripe sends Sam back to Earnings, and the money moves to Sam's
+  // account.
   await expect(byTestId(seller, 'order-guidance')).toContainText('You got paid');
   await expect(byTestId(seller, 'payout-prompt')).toBeHidden();
   await byTestId(seller, 'go-to-earnings').click();
   await expect(seller.getByText('Waiting for payout setup')).toBeVisible();
   await expect(byTestId(seller, 'available-balance')).toHaveText('$0.00');
-  const popup = seller.waitForEvent('popup');
   await byTestId(seller, 'set-up-payouts').click();
-  await (await popup).waitForEvent('close', { timeout: 60_000 });
+  await expect(seller.getByText(/Payouts are set up/)).toBeVisible({ timeout: 60_000 });
+  await expect(seller).toHaveURL(/\/earnings$/);
   await expect(byTestId(seller, 'available-balance')).toHaveText('$25.00');
-  await expect(seller.getByText(/Payouts are set up/)).toBeVisible();
+  // The page loaded fresh from Stripe's link, and back still goes somewhere: Home.
+  await expect(
+    seller.getByRole('link', { name: 'Go back' }).filter({ visible: true }),
+  ).toBeVisible();
   await shot(seller, '04-earnings');
 
   // Sam cashes out, and Stripe reports the payout sent.
@@ -132,8 +149,7 @@ test('a buyer who cancels after paying gets a full refund, and the item goes bac
   await expect(byTestId(buyer, 'order-banner')).toContainText('Waiting for payment');
   await byTestId(buyer, 'banner-pay').click();
 
-  await byTestId(buyer, 'pay-button').click();
-  await payInStripe(orderId);
+  await payWithCard(buyer);
   await expect(byTestId(buyer, 'order-guidance')).toContainText('Paid. Now meet Sol');
 
   // Then Ben cancels, and the whole payment goes back to the card.

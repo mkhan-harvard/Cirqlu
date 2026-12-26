@@ -1,23 +1,27 @@
 import { FlashList, type ViewToken } from '@shopify/flash-list';
 import type { ReactElement } from 'react';
-import { ActivityIndicator, RefreshControl, View } from 'react-native';
+import { ActivityIndicator, RefreshControl, useWindowDimensions, View } from 'react-native';
 
 import { FeedAd } from '@/components/ads/feed-ad';
 import { useAds } from '@/features/ads/ads-provider';
 import type { ListingCardData } from '@/features/listings/api';
 import { promotionActivity } from '@/features/promotions/activity';
-import { useTheme } from '@/theme';
+import { isDesktopWidth, SIDE_NAV_WIDTH, useTheme } from '@/theme';
 
-import { gridRows, type GridRow } from './grid-rows';
+import { cardPadding, gridColumns, gridRows, type GridRow } from './grid-rows';
 import { ListingCard } from './listing-card';
 
-/** Widest the grid gets on tablets and the web. */
+/** Widest the grid gets on tablets, and in the web app's desktop layout. */
 const MAX_GRID_WIDTH = 960;
+const MAX_DESKTOP_GRID_WIDTH = 1440;
 
 /** A promoted card counts as seen once half of it has been on screen for half a second. */
 const VIEWABILITY = { itemVisiblePercentThreshold: 50, minimumViewTime: 500 };
 
-/** Two columns of listing cards with infinite scroll and pull to refresh. */
+/**
+ * Listing cards with infinite scroll and pull to refresh: two to a row on phones, up to five
+ * in a wide browser window.
+ */
 export function ListingGrid({
   listings,
   promotedIds,
@@ -49,8 +53,14 @@ export function ListingGrid({
 }) {
   const { colors, spacing } = useTheme();
   const { ready } = useAds();
+  const { width: windowWidth } = useWindowDimensions();
   const gap = spacing.md;
-  const rows = gridRows(listings, ads && ready);
+  // The grid fills the screen beside the side menu (desktop) or on its own.
+  const desktop = isDesktopWidth(windowWidth);
+  const maxWidth = desktop ? MAX_DESKTOP_GRID_WIDTH : MAX_GRID_WIDTH;
+  const available = Math.min(windowWidth - (desktop ? SIDE_NAV_WIDTH : 0), maxWidth);
+  const columns = gridColumns(available - spacing.xl * 2, gap);
+  const rows = gridRows(listings, ads && ready, columns);
 
   const onViewableItemsChanged = ({ changed }: { changed: ViewToken<GridRow>[] }) => {
     if (!promotedIds || showStatus) return;
@@ -62,15 +72,17 @@ export function ListingGrid({
   };
 
   return (
-    <View style={{ flex: 1, width: '100%', maxWidth: MAX_GRID_WIDTH, alignSelf: 'center' }}>
+    <View style={{ flex: 1, width: '100%', maxWidth, alignSelf: 'center' }}>
       <FlashList
+        // A new list when the number of columns changes (the window was resized).
+        key={`columns-${columns}`}
         testID={testID}
         data={rows}
-        numColumns={2}
+        numColumns={columns}
         keyExtractor={(row) => (row.type === 'ad' ? row.id : row.listing.id)}
         getItemType={(row) => row.type}
         overrideItemLayout={(layout, row) => {
-          if (row.type === 'ad') layout.span = 2;
+          if (row.type === 'ad') layout.span = columns;
         }}
         renderItem={({ item: row }) =>
           row.type === 'ad' ? (
@@ -79,8 +91,7 @@ export function ListingGrid({
             <View
               style={{
                 flex: 1,
-                paddingLeft: row.column === 0 ? 0 : gap / 2,
-                paddingRight: row.column === 0 ? gap / 2 : 0,
+                ...cardPadding(row.column, columns, gap),
                 paddingBottom: spacing.xl,
               }}
             >

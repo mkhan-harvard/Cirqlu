@@ -50,9 +50,11 @@ is unset.
    seller's future earnings. The code doesn't do this automatically today: a chargeback on an
    order that's already paid out is recorded for an admin, and Cirqlu absorbs it unless
    someone acts. Decide the policy and whether to automate it.
-6. **State privacy laws.** Showing personalized AdMob ads can count as "sharing" or "targeted
-   advertising" under California and other state laws. Check whether thresholds apply, and
-   whether the site needs a "Your privacy choices" link and Global Privacy Control handling.
+6. **State privacy laws.** Showing personalized ads (AdMob in the phone apps, AdSense in the
+   web app) can count as "sharing" or "targeted advertising" under California and other state
+   laws. Check whether thresholds apply, and whether the site needs a "Your privacy choices"
+   link and Global Privacy Control handling. In the web app, Google's US state regulations
+   message, once published in AdSense, adds its own opt-out link.
 7. **Ticket resale.** Some states (Massachusetts among them) limit reselling tickets above face
    value. Confirm the rule for each launch campus, and whether to cap ticket prices in the
    app.

@@ -23,7 +23,7 @@ import { useMyProfile } from '@/features/profile/queries';
 import { usePlacedListings } from '@/features/promotions/queries';
 import { friendlyError } from '@/lib/errors';
 import { usePullToRefresh } from '@/lib/use-pull-to-refresh';
-import { useTheme } from '@/theme';
+import { useIsDesktop, useTheme } from '@/theme';
 
 const kinds = [
   { value: 'item', label: 'Items' },
@@ -33,6 +33,7 @@ const kinds = [
 export default function HomeScreen() {
   const router = useRouter();
   const { colors, spacing } = useTheme();
+  const desktop = useIsDesktop();
   const { data: profile } = useMyProfile();
   const { data: unread } = useUnreadCounts();
   const activity = unread?.notifications ?? 0;
@@ -53,7 +54,8 @@ export default function HomeScreen() {
   const header = (
     <View style={{ gap: spacing.lg, paddingTop: spacing.lg, paddingBottom: spacing.xl }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
-        <Logo size={24} />
+        {/* On desktop the logo heads the side menu instead. */}
+        {desktop ? null : <Logo size={24} />}
         <View style={{ flex: 1 }} />
         <IconButton
           icon="search"
@@ -75,15 +77,17 @@ export default function HomeScreen() {
           <Badge label={profile.campus.name} tone="primary" icon="school" />
         ) : null}
       </View>
-      <SegmentedControl
-        options={kinds}
-        value={kind}
-        onChange={(next) => {
-          setKind(next);
-          setCategoryId(null);
-        }}
-        testID="feed-kind"
-      />
+      <View style={desktop ? { width: 360 } : undefined}>
+        <SegmentedControl
+          options={kinds}
+          value={kind}
+          onChange={(next) => {
+            setKind(next);
+            setCategoryId(null);
+          }}
+          testID="feed-kind"
+        />
+      </View>
       <CategoryChips
         kind={kind}
         value={categoryId}

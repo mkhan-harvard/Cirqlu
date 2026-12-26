@@ -1,6 +1,4 @@
-import * as Linking from 'expo-linking';
-import { useLocalSearchParams } from 'expo-router';
-import * as WebBrowser from 'expo-web-browser';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 
@@ -22,20 +20,22 @@ import {
   startPayoutSetup,
   type Cashout,
   type Earnings,
+  type PayoutStatus,
 } from '@/features/orders/api';
+import {
+  openPayoutDashboard,
+  openPayoutSetup,
+  type PayoutSetupEnd,
+} from '@/features/orders/payout-links';
 import { useCashOut, useCashouts, useEarnings, useRefreshPayouts } from '@/features/orders/queries';
 import { confirmAction } from '@/lib/confirm';
 import { friendlyError } from '@/lib/errors';
 import { useTheme } from '@/theme';
 
-// On the web, Stripe's form opens in a popup that comes back to this page: this hands the
-// result to the window that opened it. It does nothing in the apps.
-WebBrowser.maybeCompleteAuthSession();
-
 /**
  * What a seller has earned and where it is, payout setup (Stripe Connect Express) and
- * cashing out. Stripe's setup form sends people back to cirqlu://earnings?onboarding=done
- * (or =retry when the link expired).
+ * cashing out. Stripe's setup form sends people back here with ?onboarding=done (or =retry
+ * when the link expired): to cirqlu://earnings in the phone apps, or this page in the web app.
  */
 export default function EarningsScreen() {
   const earnings = useEarnings();
@@ -48,8 +48,32 @@ export default function EarningsScreen() {
   return <EarningsView earnings={earnings.data} />;
 }
 
+/** What to tell the seller after Stripe's form: how it ended, and what Stripe says now. */
+function setupOutcome(
+  status: PayoutStatus,
+  ended: PayoutSetupEnd,
+): { notice: string | null; error: string | null } {
+  if (status.has_account && status.payouts_enabled) {
+    return { notice: 'Payouts are set up. You can cash out your earnings.', error: null };
+  }
+  if (ended === 'retry') {
+    return {
+      notice: null,
+      error: 'That setup link expired. Tap Continue setup to get a new one.',
+    };
+  }
+  if (status.has_account && status.details_submitted) {
+    return {
+      notice: 'Thanks! Stripe is checking your details. This usually takes a few minutes.',
+      error: null,
+    };
+  }
+  return { notice: null, error: null };
+}
+
 function EarningsView({ earnings }: { earnings: Earnings }) {
   const { spacing } = useTheme();
+  const router = useRouter();
   const { onboarding } = useLocalSearchParams<{ onboarding?: string }>();
   const cashouts = useCashouts();
   const refreshPayouts = useRefreshPayouts();
@@ -61,14 +85,23 @@ function EarningsView({ earnings }: { earnings: Earnings }) {
   const ready = earnings.payouts_enabled;
   const canCashOut = ready && earnings.available_cents >= MIN_CASH_OUT_CENTS;
 
-  // Arriving from Stripe's form through a link: ask Stripe how setup went.
+  // Back from Stripe's form through a link (always, in the web app): ask Stripe how setup
+  // went, and say so.
   const handled = useRef<string | null>(null);
-  const { mutate: refresh } = refreshPayouts;
+  const { mutateAsync: refresh } = refreshPayouts;
   useEffect(() => {
     if (!onboarding || handled.current === onboarding) return;
     handled.current = onboarding;
-    refresh();
-  }, [onboarding, refresh]);
+    router.setParams({ onboarding: undefined });
+    refresh().then(
+      (status) => {
+        const outcome = setupOutcome(status, onboarding === 'retry' ? 'retry' : 'done');
+        setNotice(outcome.notice);
+        setError(outcome.error);
+      },
+      (e: unknown) => setError(friendlyError(e)),
+    );
+  }, [onboarding, refresh, router]);
 
   const setUpPayouts = async () => {
     setError(null);
@@ -76,15 +109,10 @@ function EarningsView({ earnings }: { earnings: Earnings }) {
     setBusy('setup');
     try {
       const { url } = await startPayoutSetup();
-      const result = await WebBrowser.openAuthSessionAsync(url, Linking.createURL('earnings'));
-      const status = await refreshPayouts.mutateAsync();
-      if (status.has_account && status.payouts_enabled) {
-        setNotice('Payouts are set up. You can cash out your earnings.');
-      } else if (result.type === 'success' && result.url.includes('onboarding=retry')) {
-        setError('That setup link expired. Tap Continue setup to get a new one.');
-      } else if (status.has_account && status.details_submitted) {
-        setNotice('Thanks! Stripe is checking your details. This usually takes a few minutes.');
-      }
+      const ended = await openPayoutSetup(url);
+      const outcome = setupOutcome(await refreshPayouts.mutateAsync(), ended);
+      setNotice(outcome.notice);
+      setError(outcome.error);
     } catch (e) {
       setError(friendlyError(e));
     } finally {
@@ -96,8 +124,7 @@ function EarningsView({ earnings }: { earnings: Earnings }) {
     setError(null);
     setBusy('dashboard');
     try {
-      const { url } = await payoutDashboard();
-      await WebBrowser.openBrowserAsync(url);
+      await openPayoutDashboard(payoutDashboard);
     } catch (e) {
       setError(friendlyError(e));
     } finally {

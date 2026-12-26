@@ -3,7 +3,7 @@
 _Last updated: {{effective_date}}_
 
 This policy explains what information {{company}} ("Cirqlu", "we", "us") collects when you use
-the Cirqlu app and website, how we use and share it, how long we keep it, and the choices you
+the Cirqlu app (on your phone or in a web browser) and website, how we use and share it, how long we keep it, and the choices you
 have. Cirqlu is not affiliated with any school, and we don't share your information with your
 school except as described below.
 
@@ -30,23 +30,25 @@ school except as described below.
   you a receipt. If you sell, Stripe collects the information it needs to verify you and pay
   you, such as your name, date of birth, address, the last digits of your Social Security
   number and your bank account. We receive your payout account's status, not those details.
+  In a web browser, Stripe's payment form also collects information about your browser and
+  device, to prevent fraud.
 - **Sign-in and security:** when you sign in, our authentication provider records the time,
   your IP address and your device type, to keep accounts secure.
 - **Notifications:** if you allow notifications, a push token for your device, so we can send
   them.
 - **Crash reports:** when the app crashes or hits an error that points to a bug, a report with
-  the error, your device model, operating system and app version, and your account ID and
-  campus. Email addresses are removed before reports leave your phone, and reports don't
-  include your name, messages, screenshots or IP address. Sent to Sentry.
+  the error, your device model (or browser), operating system and app version, and your
+  account ID and campus. Email addresses are removed before reports leave your device, and
+  reports don't include your name, messages, screenshots or IP address. Sent to Sentry.
 - **Usage analytics:** when the app opens and closes, which screens you open (without the IDs
   of the things you look at), and four steps of a sale (a listing posted, an offer sent, an
   order paid, a handoff completed) with their amounts and listing and order IDs, tied to your
   account ID and campus. No location lookup and no session recordings. Sent to PostHog. You
   can turn this off in the app under Me > Share usage data.
-- **Ads:** the app shows ads from Google AdMob. Google's ads software collects information
-  such as your IP address (which gives an approximate location), your device's advertising
-  identifier if you allow it, and how you interact with ads, to show ads, measure them and
-  prevent fraud. See "Ads" below.
+- **Ads:** the app shows ads from Google: AdMob on phones, AdSense in a web browser. Google's
+  ads software collects information such as your IP address (which gives an approximate
+  location), your device's advertising identifier if you allow it, cookies in a browser, and
+  how you interact with ads, to show ads, measure them and prevent fraud. See "Ads" below.
 - **Promotion stats:** when you see or open a promoted listing, we count it once a day per
   person, so sellers can see how their promotion is doing. Sellers see totals, never who.
 
@@ -88,7 +90,7 @@ a card dispute or a hold. Every staff action is logged.
   - Expo, Apple and Google: delivering push notifications
   - Sentry: crash reports
   - PostHog: usage analytics
-  - Google AdMob: ads
+  - Google (AdMob and AdSense): ads
 - **For legal reasons:** when the law requires it, such as a subpoena or court order, or to
   protect someone's safety, investigate fraud, or enforce our terms.
 - **If our business changes hands,** as part of a merger, acquisition or sale of assets, with
@@ -103,10 +105,23 @@ payouts. When you first sign in, the app asks for your choices:
 
 - Where privacy laws require it, Google's consent form asks whether ads can use your data.
 - On iPhone, Cirqlu explains the next prompt and then Apple asks whether apps may track you.
+- In a web browser, Google's consent message asks where privacy laws require it, and in US
+  states with privacy laws Google shows a link to opt out of the sale or sharing of your
+  information for ads.
 
-Ads are personalized only if you allow it; otherwise you get ads based on the app, not on you.
-You can change your choices any time under Me > Ad privacy, or reset or delete your
-advertising ID in your phone's settings. Ads are limited to content rated for teens.
+On phones, ads are personalized only if you allow it; otherwise you get ads based on the app,
+not on you. In a browser, Google decides from your answers to its consent message, and
+otherwise from your Google ad settings. You can change your choices any time under Me > Ad
+privacy where privacy laws require that choice, reset or delete your advertising ID in your
+phone's settings, or clear cookies in your browser. On phones, ads are limited to content
+rated for teens; in a browser, we block ad categories that don't belong on a student
+marketplace, such as dating and gambling.
+
+## Cookies and browser storage
+
+In a web browser, Cirqlu keeps you signed in with your browser's storage; clearing it signs
+you out. If you share usage data, our analytics keep an ID there too. Stripe's payment form
+sets cookies to prevent fraud, and Google AdSense uses cookies for ads as described above.
 
 ## How long we keep it
 

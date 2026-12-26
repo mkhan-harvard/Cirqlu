@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 
-import { byTestId, openTab, payInStripe, postItem, runId, student, test } from './helpers';
+import { byTestId, openTab, payWithCard, postItem, runId, student, test } from './helpers';
 
 test('a promoted listing shows labeled in search, and its sale pays the promotion fee', async ({
   browser,
@@ -74,8 +74,7 @@ test('a promoted listing shows labeled in search, and its sale pays the promotio
   await byTestId(buyer, 'buy-now').click();
   await expect(byTestId(buyer, 'pay-button')).toBeVisible();
   const orderId = new URL(buyer.url()).pathname.split('/').pop()!;
-  await byTestId(buyer, 'pay-button').click();
-  await payInStripe(orderId);
+  await payWithCard(buyer);
   await expect(byTestId(buyer, 'order-guidance')).toContainText('Paid. Now meet Pia');
 
   // Pia's share is the price less the 8% promotion fee.
@@ -98,9 +97,8 @@ test('a promoted listing shows labeled in search, and its sale pays the promotio
   // Once Pia sets up payouts, the transfer reaches her: $23.00.
   await expect(byTestId(seller, 'order-guidance')).toContainText('You got paid');
   await byTestId(seller, 'go-to-earnings').click();
-  const popup = seller.waitForEvent('popup');
   await byTestId(seller, 'set-up-payouts').click();
-  await (await popup).waitForEvent('close', { timeout: 60_000 });
+  await expect(seller.getByText(/Payouts are set up/)).toBeVisible({ timeout: 60_000 });
   await expect(byTestId(seller, 'available-balance')).toHaveText('$23.00');
 
   // The sale ended the promotion.

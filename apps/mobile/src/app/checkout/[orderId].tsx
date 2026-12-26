@@ -22,7 +22,13 @@ import {
 } from '@/components/ui';
 import type { Order } from '@/features/orders/api';
 import { firstName } from '@/features/orders/guidance';
-import { paymentsUnavailableReason, usePayOrder } from '@/features/orders/pay';
+import {
+  PaymentFields,
+  PaymentForm,
+  paymentsUnavailableReason,
+  usePaymentReady,
+  usePayOrder,
+} from '@/features/orders/pay';
 import {
   refreshOrder,
   useCancelOrder,
@@ -47,18 +53,7 @@ export default function CheckoutScreen() {
 
 function Checkout({ order }: { order: Order }) {
   const router = useRouter();
-  const queryClient = useQueryClient();
-  const { spacing } = useTheme();
-  const { session } = useAuth();
-  const pay = usePayOrder();
-  const cancel = useCancelOrder(order);
-  const setSpot = useSetMeetupSpot(order);
-  const [paying, setPaying] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [pickingSpot, setPickingSpot] = useState(false);
   const [now, setNow] = useState(() => new Date());
-  const seller = firstName(order.other_display_name);
-  const service = order.kind === 'service';
   const left = timeLeft(order.payment_due_at, now);
 
   // The countdown moves on its own.
@@ -75,11 +70,34 @@ function Checkout({ order }: { order: Order }) {
   }, [done, order.id, router]);
   if (done) return <LoadingState />;
 
+  return (
+    <PaymentForm order={order} active={left !== null}>
+      <CheckoutForm order={order} left={left} />
+    </PaymentForm>
+  );
+}
+
+function CheckoutForm({ order, left }: { order: Order; left: string | null }) {
+  const router = useRouter();
+  const queryClient = useQueryClient();
+  const { spacing } = useTheme();
+  const { session } = useAuth();
+  const pay = usePayOrder();
+  const ready = usePaymentReady();
+  const cancel = useCancelOrder(order);
+  const setSpot = useSetMeetupSpot(order);
+  const [paying, setPaying] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [pickingSpot, setPickingSpot] = useState(false);
+  const seller = firstName(order.other_display_name);
+  const service = order.kind === 'service';
+  const email = session?.user.email ?? null;
+
   const onPay = async () => {
     setError(null);
     setPaying(true);
     try {
-      const outcome = await pay(order, session?.user.email ?? null);
+      const outcome = await pay(order, email);
       if (outcome !== 'canceled') {
         refreshOrder(queryClient, order);
         router.replace({ pathname: '/order/[id]', params: { id: order.id } });
@@ -127,7 +145,7 @@ function Checkout({ order }: { order: Order }) {
             icon={<Icon name="lock" size={18} color="onPrimary" />}
             onPress={() => void onPay()}
             loading={paying}
-            disabled={!left || cancel.isPending}
+            disabled={!left || !ready || cancel.isPending}
             testID="pay-button"
           />
           <Button
@@ -184,6 +202,8 @@ function Checkout({ order }: { order: Order }) {
           testID="meetup-row"
         />
       </Card>
+
+      {left ? <PaymentFields email={email} /> : null}
 
       <Card>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>

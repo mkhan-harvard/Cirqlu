@@ -1,7 +1,16 @@
 import { writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { deflateSync } from 'node:zlib';
 
-import { test as base, expect, type Browser, type Page, type TestInfo } from '@playwright/test';
+import {
+  test as base,
+  expect,
+  type Browser,
+  type BrowserContext,
+  type BrowserContextOptions,
+  type Page,
+  type TestInfo,
+} from '@playwright/test';
 
 const MAILPIT = process.env.MAILPIT_URL ?? 'http://127.0.0.1:54324';
 const FUNCTIONS_ORIGIN = process.env.FUNCTIONS_ORIGIN ?? 'http://127.0.0.1:54329';
@@ -66,8 +75,38 @@ export function watchForErrors(page: Page) {
   });
 }
 
-/** Playwright's `test`, failing any test whose watched pages logged one of those errors. */
+/**
+ * Serves the stand-in for Google's AdSense script (fake-adsense.js) to every page in this
+ * browser context, so no test reaches Google and ads fill with a plain test box.
+ */
+export async function fakeAdSense(context: BrowserContext) {
+  await context.route('https://pagead2.googlesyndication.com/**', (route) =>
+    route.fulfill({
+      path: join(__dirname, 'fake-adsense.js'),
+      contentType: 'text/javascript',
+      // The app loads AdSense's script with crossorigin="anonymous", as Google's tag does.
+      headers: { 'access-control-allow-origin': '*' },
+    }),
+  );
+}
+
+/** A page in a new browser context (signed out, its own storage), with the stand-ins. */
+export async function freshPage(browser: Browser, options?: BrowserContextOptions) {
+  const context = await browser.newContext(options);
+  await fakeAdSense(context);
+  return context.newPage();
+}
+
+/**
+ * Playwright's `test`, failing any test whose watched pages logged one of those errors.
+ * Its `page` gets the stand-ins too; make other pages with `freshPage`.
+ */
 export const test = base.extend<{ browserErrors: void }>({
+  // (Playwright's `use`, renamed: lint takes `use` for React's hook.)
+  context: async ({ context }, provide) => {
+    await fakeAdSense(context);
+    await provide(context);
+  },
   browserErrors: [
     // eslint-disable-next-line no-empty-pattern -- Playwright fixtures must destructure.
     async ({}, use) => {
@@ -100,18 +139,36 @@ export async function signUp(page: Page, email: string, name: string) {
   await expect(page.getByText(`Hi ${name.split(' ')[0]}`)).toBeVisible();
 }
 
-/** A signed-up student in their own browser, on the campus's time zone. */
-export async function student(browser: Browser, email: string, name: string) {
-  const context = await browser.newContext({ timezoneId: 'America/New_York' });
-  const page = await context.newPage();
+/** A laptop-sized browser window, which gets the desktop layout. */
+export const DESKTOP = { width: 1280, height: 800 };
+
+/**
+ * A signed-up student in their own browser, on the campus's time zone. The window is a
+ * phone's (playwright.config.ts) unless `viewport` says otherwise.
+ */
+export async function student(
+  browser: Browser,
+  email: string,
+  name: string,
+  viewport?: { width: number; height: number },
+) {
+  const page = await freshPage(browser, {
+    timezoneId: 'America/New_York',
+    ...(viewport ? { viewport } : {}),
+  });
   // Accept the "Accept this offer?" style confirmations.
   page.on('dialog', (dialog) => void dialog.accept());
   await signUp(page, email, name);
   return page;
 }
 
+/** Opens a tab: from the tab bar on a phone, or the side menu in the desktop layout. */
 export async function openTab(page: Page, name: 'Home' | 'Search' | 'Sell' | 'Inbox' | 'Me') {
-  await page.getByRole('tab', { name, exact: true }).click();
+  if (await page.getByTestId('side-nav').isVisible()) {
+    await page.getByTestId(`nav-${name === 'Home' ? 'home' : name.toLowerCase()}`).click();
+  } else {
+    await page.getByRole('tab', { name, exact: true }).click();
+  }
 }
 
 /** A small solid-color PNG, so tests don't need image files in the repo. */
@@ -153,18 +210,24 @@ export function makePng(width: number, height: number, [r, g, b]: [number, numbe
 
 /**
  * Orders run through the payment functions' dev server (supabase/functions/dev-server.ts),
- * which uses a Stripe that lives in memory. The web build can't show Stripe's payment
- * sheet, so these routes act out Stripe's side: the payment, the payout, the webhooks.
+ * which uses a Stripe that lives in memory. These routes act out the rest of Stripe's side:
+ * payouts, disputes, the scheduled job, and what Stripe did for an order.
  */
 export function fakeStripe(path: string): Promise<Response> {
   return fetch(`${FUNCTIONS_ORIGIN}/__fake-stripe/${path}`, { method: 'POST' });
 }
 
-/** Pays for an order the way PaymentSheet would, once its checkout has set up the payment. */
-export async function payInStripe(orderId: string) {
-  await expect
-    .poll(async () => (await fakeStripe(`pay-order/${orderId}`)).status, { timeout: 20_000 })
-    .toBe(200);
+/** Test cards for the dev server's stand-in for Stripe.js (as on Stripe's test page). */
+export const CARDS = {
+  visa: '4242 4242 4242 4242',
+  declined: '4000 0000 0000 0002',
+} as const;
+
+/** Pays at checkout: types a card into the card form and presses Pay. */
+export async function payWithCard(page: Page, card: string = CARDS.visa) {
+  const field = page.getByLabel('Card number').filter({ visible: true });
+  await field.fill(card);
+  await byTestId(page, 'pay-button').click();
 }
 
 /** The seller posts an item with a photo and returns its id. */

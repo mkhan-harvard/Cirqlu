@@ -1,6 +1,6 @@
 import { useStripe } from '@stripe/stripe-react-native';
 import * as Linking from 'expo-linking';
-import { useCallback } from 'react';
+import { useCallback, type ReactNode } from 'react';
 
 import { formatPrice, type OrderStatus } from '@cirqlu/shared';
 
@@ -15,8 +15,36 @@ export const paymentsUnavailableReason: string | null = env.stripePublishableKey
   ? null
   : "This build of Cirqlu can't take payments yet.";
 
-/** 'canceled': the buyer closed the payment sheet. Otherwise the order's status afterwards. */
+/**
+ * 'canceled': nothing was paid, and there's nothing to report (the buyer closed the payment
+ * sheet, or the web's card form shows what to fix). Otherwise the order's status afterwards.
+ */
 export type PayOutcome = 'canceled' | OrderStatus;
+
+/**
+ * Wraps the checkout. In the apps there's nothing to set up: PaymentSheet asks for the card
+ * when the buyer taps Pay. On the web it loads Stripe's card form (pay.web.tsx) while
+ * `active` (the order can still be paid).
+ */
+export function PaymentForm({
+  children,
+}: {
+  order: PayableOrder;
+  active: boolean;
+  children: ReactNode;
+}) {
+  return <>{children}</>;
+}
+
+/** Where the buyer enters their card on the web. In the apps, PaymentSheet does that. */
+export function PaymentFields(_props: { email: string | null }) {
+  return null;
+}
+
+/** Whether Pay can be tapped yet. The web's card form takes a moment to load. */
+export function usePaymentReady(): boolean {
+  return true;
+}
 
 /**
  * Pays for an order with Stripe's PaymentSheet: cards, Apple Pay and Google Pay. The

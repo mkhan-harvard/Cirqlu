@@ -20,11 +20,12 @@ Going live (the production project, Stripe, store builds, App Review, the pilot 
 | 4     | Moderation, rate limits, account deletion, admin console               | Done  |
 | 5     | Promoted listings, AdMob, crash reports, analytics                     | Done  |
 | 6     | Store builds, policies, production setup                               | Done  |
+| 7     | Web app: desktop layout, card checkout, payout setup, AdSense          | Done  |
 
 ## Repository layout
 
 ```
-apps/mobile/                 Expo app (iOS, Android; web is used for automated tests)
+apps/mobile/                 Expo app: iOS, Android and the web app (the same code in a browser)
   src/app/                   Screens (Expo Router): (auth)/, onboarding, (tabs)/, listing/[id],
                              user/[id], shop/[slug], chat/[id], notifications, checkout/[orderId],
                              order/[id], orders, earnings,
@@ -36,18 +37,21 @@ apps/mobile/                 Expo app (iOS, Android; web is used for automated t
                              meetup, dispute and review sheets, the chat's order banner
   src/components/safety/     Report sheet
   src/components/promotions/ The seller's promotion card: promote, stats, stop
-  src/components/ads/        Feed ad, listing page banner, the explanation before Apple's tracking
-                             prompt (each with an empty .web.tsx twin)
-  src/components/app/        The screen shown after a crash, the "Share usage data" switch
+  src/components/ads/        Feed ad, listing page banner (AdMob, or AdSense in .web.tsx files),
+                             the explanation before Apple's tracking prompt
+  src/components/app/        The screen shown after a crash, the "Share usage data" switch, the
+                             web app's side menu
   src/features/              Data hooks per feature (auth, profile, listings, shops, media,
                              chat, notifications, safety, orders, promotions, ads)
   src/lib/                   Supabase client, Realtime channels, session storage, error messages,
                              Sentry (monitoring.ts, scrub.ts) and PostHog (analytics.ts)
   src/providers/             Auth, data cache, Stripe
-  src/theme/                 Colors, spacing, type scale
+  src/theme/                 Colors, spacing, type scale, the desktop layout's breakpoint
   e2e/                       Playwright tests that drive the web build against local Supabase
+  public/_headers            The web app's response headers, copied into its build
   app.config.ts              App config for the three variants (development, preview, production)
   eas.json                   EAS Build and Submit profiles
+  scripts/build-web.ts       Builds the web app for release, after checking its settings
   scripts/render-icons.mjs   Draws the app icons and store images
 apps/admin/                  Staff console (Next.js, exported as a static site)
   src/app/(console)/         Dashboard, reports, flagged listings, orders and disputes, accounts,
@@ -173,15 +177,26 @@ in-memory Stripe that answers like Stripe and signs its webhooks the same way:
 pnpm --filter @cirqlu/functions dev
 ```
 
-Then set `EXPO_PUBLIC_FUNCTIONS_URL=http://127.0.0.1:54329/functions/v1` in
-`apps/mobile/.env` and use the web build. The fake can't show Stripe's payment sheet, so Pay
-only sets up the payment; finish it as Stripe would:
+Then set these in `apps/mobile/.env` and use the web build:
+
+```
+EXPO_PUBLIC_FUNCTIONS_URL=http://127.0.0.1:54329/functions/v1
+EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY=pk_test_local
+EXPO_PUBLIC_STRIPE_JS_URL=http://127.0.0.1:54329/__fake-stripe/stripe.js
+```
+
+The checkout's card form then comes from the dev server's stand-in for Stripe.js: pay with
+`4242 4242 4242 4242`, or `4000 0000 0000 0002` for a declined card. A phone can't use the
+fake (Stripe's payment sheet needs the real Stripe), so there Pay only sets up the payment;
+finish it as Stripe would:
 
 ```bash
 curl -X POST http://127.0.0.1:54329/__fake-stripe/pay-order/<order id>
 ```
 
-"Set up payouts" opens a fake onboarding page that completes at once. Cash outs stay
+"Set up payouts" opens a fake onboarding page that completes at once and returns to the web
+app at `http://localhost:8081/` (`WEB_APP_URL`) or to the development build (`APP_URL`,
+`cirqlu-dev://`), whichever the seller started in. Cash outs stay
 pending until `POST /__fake-stripe/settle-payouts` (add `?failed` to fail them instead), and
 `POST /__fake-stripe/run-jobs` runs the jobs now rather than at the next minute. The
 end-to-end tests use this server.
@@ -352,10 +367,37 @@ the `SITE_*` settings in `apps/site/.env.example` are set. The release build
 (`pnpm --filter @cirqlu/site build:release`) refuses to finish without them and writes the
 site to `apps/site/out`.
 
+### Web app
+
+The web app is the marketplace in a browser, built from `apps/mobile` with Expo's web
+support. Press `w` in the Expo terminal (`pnpm dev`), or open <http://localhost:8081>. Below
+1024 pixels wide it looks like the phone app; wider, it gets a side menu, more listings per
+row, the inbox beside the open chat and photos beside a listing's details.
+
+What differs from the phone apps:
+
+- Checkout takes cards with Stripe's Payment Element (Apple Pay and Google Pay where the
+  browser has them) instead of the payment sheet. A bank's check (3D Secure) may leave the
+  page and come back to the checkout.
+- Payout setup opens Stripe's form in the same tab, which returns to Earnings.
+- Ads come from Google AdSense, not AdMob (see below).
+- Sellers type the buyer's handoff code; there's no QR scanner.
+
+Release builds:
+
+```bash
+pnpm --filter @cirqlu/mobile build:web
+```
+
+It reads its settings from the environment only (not `.env`), refuses to build while one is
+missing, a test key in production or a local address, and writes a single-page app to
+`apps/mobile/dist` for a static host. `docs/launch/production.md` covers hosting it.
+
 ### Ads, crash reports and analytics
 
-AdMob, Sentry and PostHog are off until their keys are set, and development builds only ever
-show Google's test ads. None of them run in the web build.
+AdMob, AdSense, Sentry and PostHog are off until their keys are set, and development builds
+only ever show test ads. AdMob runs in the phone apps and AdSense in the web app; Sentry and
+PostHog run in both.
 
 **AdMob**
 
@@ -373,6 +415,21 @@ show Google's test ads. None of them run in the web build.
    `google.com, pub-0000000000000000, DIRECT, f08c47fec0942fa0`.
 
 Ads need a development build (`npx expo run:ios` or `run:android`); Expo Go has no AdMob.
+
+**AdSense** (the web app's ads)
+
+1. Set `EXPO_PUBLIC_ADSENSE_CLIENT` (your publisher ID, `ca-pub-…`) and an ad unit for each
+   place ads go: `EXPO_PUBLIC_ADSENSE_FEED_SLOT` and `EXPO_PUBLIC_ADSENSE_LISTING_SLOT`
+   (AdSense > Ads > By ad unit > Display ads). Builds other than production ask for test ads
+   (`data-adtest="on"`), which AdSense doesn't count or pay for.
+2. Ads load once a student is signed in. Each unit is labeled "Advertisements" (one of the two
+   labels AdSense allows) once an ad fills it and collapses when none does.
+3. Google's own consent messages (Privacy & messaging in AdSense) ask for consent where the law
+   requires it. Where the GDPR applies, Me > Ad privacy shows Google's message again.
+4. The website (`apps/site`) serves `ads.txt` from `SITE_ADSENSE_PUBLISHER_ID`.
+
+The end-to-end tests serve a stand-in for AdSense's script (`e2e/fake-adsense.js`), so they
+never reach Google.
 
 **Sentry** (crash and error reports)
 
@@ -412,6 +469,7 @@ Ads need a development build (`npx expo run:ios` or `run:android`); Expo Go has 
 | `pnpm --filter @cirqlu/functions dev`                      | The Edge Functions on Node with a fake Stripe, at port 54329                      |
 | `pnpm --filter @cirqlu/integration-tests test:integration` | Auth, storage, Realtime chat, push, payment and moderation tests (local Supabase) |
 | `pnpm --filter @cirqlu/mobile e2e`                         | Playwright tests on the web build (needs `pnpm db:start` and `.env`)              |
+| `pnpm --filter @cirqlu/mobile build:web`                   | Build the web app to `apps/mobile/dist`; stops if a setting is missing or wrong   |
 | `pnpm --filter @cirqlu/admin dev`                          | The admin console at port 3100                                                    |
 | `pnpm --filter @cirqlu/admin build`                        | Export the console as a static site to `apps/admin/out`                           |
 | `pnpm --filter @cirqlu/admin e2e`                          | Playwright tests of the console (needs `pnpm db:start`)                           |
@@ -422,7 +480,7 @@ Ads need a development build (`npx expo run:ios` or `run:android`); Expo Go has 
 | `pnpm --filter @cirqlu/mobile icons`                       | Redraw the app icons and store images                                             |
 
 CI (`.github/workflows/ci.yml`) runs the checks and tests above on every push and builds the
-console and the website. The end-to-end tests start the Expo dev server, the console, the
+console, the website and the web app. The end-to-end tests start the Expo dev server, the console, the
 website and the functions' dev server themselves, or reuse ones already running on ports
 8081, 3100, 3200 and 54329. The Stripe
 adapter's tests also run against [stripe-mock](https://github.com/stripe/stripe-mock) when
@@ -611,8 +669,9 @@ promoted sale and a 48-hour protection window.
 
 ## What ads and analytics collect
 
-- **Ads:** a native ad after every 10 listings in the home feed and a banner on other
-  people's listing pages. No ads in chat, checkout, orders or payouts. After sign-up the app
+- **Ads:** a native ad after every 10 listings in the home feed (in the web app, after every
+  five rows) and a banner on other people's listing pages. No ads in chat, checkout, orders
+  or payouts. After sign-up the app
   asks for consent in this order: Google's consent form where privacy laws require one, then
   on iPhone Cirqlu's own explanation followed by Apple's tracking prompt. Ads are
   personalized only when both allow it; otherwise they're non-personalized. Me > Ad privacy

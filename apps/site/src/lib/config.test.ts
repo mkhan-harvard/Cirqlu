@@ -19,6 +19,7 @@ describe('readConfig', () => {
     expect(config.effectiveDate).toBe('[Effective date]');
     expect(config.supportEmail).toBe('support@cirqlu.app');
     expect(config.admobPublisherId).toBeNull();
+    expect(config.adsensePublisherId).toBeNull();
     expect(config.appStoreUrl).toBeNull();
   });
 
@@ -43,6 +44,9 @@ describe('readConfig', () => {
     expect(() => readConfig({ SITE_SUPPORT_EMAIL: 'support' })).toThrow('email address');
     expect(() => readConfig({ SITE_URL: 'http://example.com' })).toThrow('https://');
     expect(() => readConfig({ SITE_ADMOB_PUBLISHER_ID: 'ca-app-pub-123' })).toThrow('pub-0000');
+    expect(() => readConfig({ SITE_ADSENSE_PUBLISHER_ID: 'ca-pub-1234567890123456' })).toThrow(
+      'SITE_ADSENSE_PUBLISHER_ID must look like pub-0000',
+    );
   });
 });
 

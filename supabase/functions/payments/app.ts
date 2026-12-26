@@ -21,6 +21,11 @@ export type PaymentsDeps = {
   publicUrl: string;
   /** The app's link prefix, e.g. "cirqlu://". */
   appUrl: string;
+  /**
+   * The web app's address, e.g. "https://app.cirqlu.app/". Sellers who set up payouts in
+   * the web app go back there. Without it, they go back to `appUrl` like everyone else.
+   */
+  webAppUrl?: string | undefined;
   now?: () => Date;
 };
 
@@ -30,7 +35,7 @@ export type PaymentsDeps = {
  *   POST /payments/checkout           {order_id}  PaymentSheet's client secret, or the order's status
  *   POST /payments/cancel             {order_id}  cancel, and cancel or refund the payment
  *   POST /payments/confirm-received   {order_id}  the buyer says all good; the seller gets paid
- *   POST /payments/payouts/onboarding             Stripe's form to set up payouts
+ *   POST /payments/payouts/onboarding {platform}  Stripe's form to set up payouts
  *   POST /payments/payouts/refresh                payout status, after the form
  *   POST /payments/payouts/dashboard              the seller's Stripe Express dashboard
  *   POST /payments/payouts/cash-out               send available earnings to the bank
@@ -42,6 +47,7 @@ export function createPaymentsApp(deps: PaymentsDeps) {
   const { stripe, store } = deps;
   const now = deps.now ?? (() => new Date());
   const publicUrl = deps.publicUrl.replace(/\/+$/, '');
+  const webAppUrl = deps.webAppUrl ? deps.webAppUrl.replace(/\/*$/, '/') : null;
   const app = new Hono().basePath('/payments');
 
   app.use(
@@ -137,6 +143,10 @@ export function createPaymentsApp(deps: PaymentsDeps) {
   app.post('/payouts/onboarding', async (c) => {
     const me = await signedIn(c.req.raw);
     mustTrade(me);
+    // Where the form sends the seller afterwards: the web app, or the phone app. Only a choice
+    // between the two set up here, never an address from the request.
+    const body = (await c.req.json().catch(() => null)) as { platform?: unknown } | null;
+    const back = body?.platform === 'web' && webAppUrl ? 'to=web' : null;
     let account = await store.getSellerAccount(me.id);
     if (!account) {
       const created = await stripe.createAccount(
@@ -147,8 +157,8 @@ export function createPaymentsApp(deps: PaymentsDeps) {
     }
     const link = await stripe.createAccountLink({
       accountId: account.stripe_account_id,
-      refreshUrl: `${publicUrl}/payouts/return?retry=1`,
-      returnUrl: `${publicUrl}/payouts/return`,
+      refreshUrl: `${publicUrl}/payouts/return?retry=1${back ? `&${back}` : ''}`,
+      returnUrl: `${publicUrl}/payouts/return${back ? `?${back}` : ''}`,
     });
     return json({ url: link.url });
   });
@@ -214,7 +224,8 @@ export function createPaymentsApp(deps: PaymentsDeps) {
   // Stripe's onboarding form ends here (return_url and refresh_url must be web pages).
   app.get('/payouts/return', (c) => {
     const retry = c.req.query('retry') === '1';
-    const target = `${deps.appUrl}earnings?onboarding=${retry ? 'retry' : 'done'}`;
+    const base = c.req.query('to') === 'web' && webAppUrl ? webAppUrl : deps.appUrl;
+    const target = `${base}earnings?onboarding=${retry ? 'retry' : 'done'}`;
     const html =
       '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width">' +
       `<title>Back to Cirqlu</title><p><a href="${target}">Return to Cirqlu</a></p>`;

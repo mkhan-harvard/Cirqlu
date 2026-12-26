@@ -1,6 +1,6 @@
 /**
  * What the site fills in: the company behind Cirqlu, how to reach it, where the apps are,
- * and the AdMob publisher id for app-ads.txt. Everything is read from the build's
+ * and the Google publisher ids for app-ads.txt (AdMob) and ads.txt (AdSense). Everything is read from the build's
  * environment (see .env.example), because the site is static: these values are baked into
  * the HTML when it's built.
  *
@@ -26,6 +26,8 @@ export type SiteConfig = {
   playStoreUrl: string | null;
   /** The AdMob publisher id ("pub-" and 16 digits), for app-ads.txt. */
   admobPublisherId: string | null;
+  /** The AdSense publisher id, for ads.txt, once the website shows ads. */
+  adsensePublisherId: string | null;
 };
 
 type Env = Record<string, string | undefined>;
@@ -80,6 +82,7 @@ export function readConfig(env: Env = process.env): SiteConfig {
     appStoreUrl: value(env, 'SITE_APP_STORE_URL'),
     playStoreUrl: value(env, 'SITE_PLAY_STORE_URL'),
     admobPublisherId: value(env, 'SITE_ADMOB_PUBLISHER_ID'),
+    adsensePublisherId: value(env, 'SITE_ADSENSE_PUBLISHER_ID'),
   };
 }
 
@@ -104,9 +107,11 @@ export function configProblems(env: Env): string[] {
     const url = value(env, name);
     if (url && !HTTPS_URL.test(url)) problems.push(`${name} must be an https:// address.`);
   }
-  const publisher = value(env, 'SITE_ADMOB_PUBLISHER_ID');
-  if (publisher && !PUBLISHER_ID.test(publisher)) {
-    problems.push('SITE_ADMOB_PUBLISHER_ID must look like pub-0000000000000000.');
+  for (const name of ['SITE_ADMOB_PUBLISHER_ID', 'SITE_ADSENSE_PUBLISHER_ID']) {
+    const publisher = value(env, name);
+    if (publisher && !PUBLISHER_ID.test(publisher)) {
+      problems.push(`${name} must look like pub-0000000000000000.`);
+    }
   }
   return problems;
 }

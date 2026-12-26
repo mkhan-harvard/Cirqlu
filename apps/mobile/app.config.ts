@@ -31,8 +31,11 @@ const ADMOB_SAMPLE_APPS = {
   android: 'ca-app-pub-3940256099942544~3347511713',
 };
 
+// The web app's build (scripts/build-web.ts) has no AdMob: the web app shows AdSense ads.
+const webBuild = process.env.CIRQLU_WEB_BUILD === '1';
+
 function admobAppId(platform: 'ios' | 'android'): string {
-  if (variant !== 'production') return ADMOB_SAMPLE_APPS[platform];
+  if (variant !== 'production' || webBuild) return ADMOB_SAMPLE_APPS[platform];
   const key = platform === 'ios' ? 'ADMOB_IOS_APP_ID' : 'ADMOB_ANDROID_APP_ID';
   const value = process.env[key]?.trim() ?? '';
   if (!/^ca-app-pub-\d{16}~\d{10}$/.test(value)) {

@@ -1,3 +1,5 @@
+import { Platform } from 'react-native';
+
 import type { Database, DisputeReason, OrderStatus, Tables } from '@cirqlu/shared';
 
 import { callFunction } from '@/lib/functions';
@@ -268,9 +270,14 @@ export function confirmReceived(orderId: string) {
   });
 }
 
-/** A link to Stripe's form for setting up payouts. */
+/**
+ * A link to Stripe's form for setting up payouts. The form sends the seller back to the
+ * web app or the phone app, whichever they started in.
+ */
 export function startPayoutSetup() {
-  return callPayments<{ url: string }>('payouts/onboarding');
+  return callPayments<{ url: string }>('payouts/onboarding', {
+    platform: Platform.OS === 'web' ? 'web' : 'app',
+  });
 }
 
 export type PayoutStatus =

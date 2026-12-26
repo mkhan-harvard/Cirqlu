@@ -1,0 +1,12 @@
+{
+  "extends": "expo/tsconfig.base",
+  "compilerOptions": {
+    "strict": true,
+    "types": ["node"],
+    "lib": ["ESNext"],
+    // Node runs these files as they are (node scripts/build-web.ts), so imports name the
+    // .ts file.
+    "allowImportingTsExtensions": true
+  },
+  "include": ["./**/*.ts"]
+}

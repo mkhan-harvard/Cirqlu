@@ -45,7 +45,7 @@ import { useCreateOrder, useOrders, useQuote } from '@/features/orders/queries';
 import { confirmAction } from '@/lib/confirm';
 import { friendlyError } from '@/lib/errors';
 import { useAuth } from '@/providers/auth-provider';
-import { maxContentWidth, useTheme } from '@/theme';
+import { MAX_WIDE_CONTENT_WIDTH, maxContentWidth, useIsDesktop, useTheme } from '@/theme';
 
 export default function ListingScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -78,29 +78,80 @@ async function shareListing(listing: ListingDetail, price: string) {
 
 function ListingView({ listing, isOwner }: { listing: ListingDetail; isOwner: boolean }) {
   const { colors, spacing } = useTheme();
+  const desktop = useIsDesktop();
   const [reporting, setReporting] = useState(false);
+  const [photoWidth, setPhotoWidth] = useState(0);
   const price = formatListingPrice(listing.price_cents, listing.price_unit);
-  const posted = listing.published_at
-    ? `Posted ${timeAgo(listing.published_at)}`
-    : `Created ${timeAgo(listing.created_at)}`;
-  const saves = listing.favorites_count === 1 ? '1 save' : `${listing.favorites_count} saves`;
+  const actions = isOwner ? <OwnerActions listing={listing} /> : <BuyerActions listing={listing} />;
+
+  const header = (
+    <Stack.Screen
+      options={{
+        title: '',
+        headerRight: canShare
+          ? () => (
+              <IconButton
+                icon="share"
+                label="Share"
+                onPress={() => void shareListing(listing, price)}
+              />
+            )
+          : undefined,
+      }}
+    />
+  );
+  const report = (
+    <ReportSheet
+      target={reporting ? { kind: 'listing', listingId: listing.id, title: listing.title } : null}
+      onClose={() => setReporting(false)}
+    />
+  );
+
+  // Desktop: the photos on the left; the details, with the buttons near the top, on the right.
+  if (desktop) {
+    return (
+      <View style={{ flex: 1, backgroundColor: colors.background }}>
+        {header}
+        <ScrollView contentContainerStyle={{ padding: spacing.xxl }}>
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'flex-start',
+              gap: spacing.xxl,
+              width: '100%',
+              maxWidth: MAX_WIDE_CONTENT_WIDTH,
+              alignSelf: 'center',
+            }}
+          >
+            <View
+              style={{ flex: 3 }}
+              onLayout={(event) => setPhotoWidth(Math.floor(event.nativeEvent.layout.width))}
+            >
+              {photoWidth > 0 ? (
+                <PhotoCarousel
+                  photos={listing.media}
+                  fallbackIcon={categoryIcon(listing.category)}
+                  title={listing.title}
+                  width={photoWidth}
+                  controls
+                />
+              ) : null}
+            </View>
+            <View style={{ flex: 2, gap: spacing.lg }} testID="listing-details">
+              <Summary listing={listing} isOwner={isOwner} price={price} />
+              <View style={{ gap: spacing.sm }}>{actions}</View>
+              <About listing={listing} isOwner={isOwner} onReport={() => setReporting(true)} />
+            </View>
+          </View>
+        </ScrollView>
+        {report}
+      </View>
+    );
+  }
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
-      <Stack.Screen
-        options={{
-          title: '',
-          headerRight: canShare
-            ? () => (
-                <IconButton
-                  icon="share"
-                  label="Share"
-                  onPress={() => void shareListing(listing, price)}
-                />
-              )
-            : undefined,
-        }}
-      />
+      {header}
       <ScrollView contentContainerStyle={{ paddingBottom: spacing.xl }}>
         <PhotoCarousel
           photos={listing.media}
@@ -116,83 +167,11 @@ function ListingView({ listing, isOwner }: { listing: ListingDetail; isOwner: bo
             alignSelf: 'center',
           }}
         >
-          <StatusNotice listing={listing} isOwner={isOwner} />
-
-          <View style={{ gap: spacing.xs }}>
-            <Text variant="title" testID="listing-title">
-              {listing.title}
-            </Text>
-            <Text variant="heading" color="primary" testID="listing-price">
-              {price}
-            </Text>
-          </View>
-
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
-            {listing.category ? (
-              <Badge label={listing.category.name} icon={categoryIcon(listing.category)} />
-            ) : null}
-            {listing.kind === 'item' && listing.condition ? (
-              <Badge label={CONDITION_LABELS[listing.condition]} />
-            ) : null}
-            {listing.kind === 'service' && listing.duration_minutes ? (
-              <Badge label={formatDuration(listing.duration_minutes)} icon="clock" />
-            ) : null}
-            {listing.negotiable && listing.price_cents > 0 ? (
-              <Badge label="Open to offers" tone="primary" />
-            ) : null}
-          </View>
-
-          {listing.location_note ? (
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
-              <Icon name="location" size={18} color="textSecondary" />
-              <Text color="textSecondary" style={{ flex: 1 }}>
-                {listing.location_note}
-              </Text>
-            </View>
-          ) : null}
-
-          {listing.description ? <Text>{listing.description}</Text> : null}
-
-          <Text variant="small" color="textMuted">
-            {posted} · {saves}
-          </Text>
-
-          {isOwner ? <PromotionCard listing={listing} /> : null}
-
-          <SellerCard listing={listing} />
-
-          {!isOwner ? (
-            <>
-              <Notice
-                icon="shield"
-                body="Meet somewhere public on campus, like a library lobby or dining hall, and check what you're buying before you pay."
-              />
-              <ListingBanner />
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => setReporting(true)}
-                testID="report-listing"
-                style={({ pressed }) => ({
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  gap: spacing.sm,
-                  alignSelf: 'flex-start',
-                  opacity: pressed ? 0.6 : 1,
-                })}
-              >
-                <Icon name="flag" size={16} color="textSecondary" />
-                <Text variant="caption" color="textSecondary">
-                  Report this listing
-                </Text>
-              </Pressable>
-            </>
-          ) : null}
+          <Summary listing={listing} isOwner={isOwner} price={price} />
+          <About listing={listing} isOwner={isOwner} onReport={() => setReporting(true)} />
         </View>
       </ScrollView>
-      <ReportSheet
-        target={reporting ? { kind: 'listing', listingId: listing.id, title: listing.title } : null}
-        onClose={() => setReporting(false)}
-      />
+      {report}
 
       <SafeAreaView
         edges={['bottom']}
@@ -212,10 +191,119 @@ function ListingView({ listing, isOwner }: { listing: ListingDetail; isOwner: bo
             alignSelf: 'center',
           }}
         >
-          {isOwner ? <OwnerActions listing={listing} /> : <BuyerActions listing={listing} />}
+          {actions}
         </View>
       </SafeAreaView>
     </View>
+  );
+}
+
+/** What it is and what it costs: the top of the listing. */
+function Summary({
+  listing,
+  isOwner,
+  price,
+}: {
+  listing: ListingDetail;
+  isOwner: boolean;
+  price: string;
+}) {
+  const { spacing } = useTheme();
+  return (
+    <>
+      <StatusNotice listing={listing} isOwner={isOwner} />
+
+      <View style={{ gap: spacing.xs }}>
+        <Text variant="title" testID="listing-title">
+          {listing.title}
+        </Text>
+        <Text variant="heading" color="primary" testID="listing-price">
+          {price}
+        </Text>
+      </View>
+
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
+        {listing.category ? (
+          <Badge label={listing.category.name} icon={categoryIcon(listing.category)} />
+        ) : null}
+        {listing.kind === 'item' && listing.condition ? (
+          <Badge label={CONDITION_LABELS[listing.condition]} />
+        ) : null}
+        {listing.kind === 'service' && listing.duration_minutes ? (
+          <Badge label={formatDuration(listing.duration_minutes)} icon="clock" />
+        ) : null}
+        {listing.negotiable && listing.price_cents > 0 ? (
+          <Badge label="Open to offers" tone="primary" />
+        ) : null}
+      </View>
+
+      {listing.location_note ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+          <Icon name="location" size={18} color="textSecondary" />
+          <Text color="textSecondary" style={{ flex: 1 }}>
+            {listing.location_note}
+          </Text>
+        </View>
+      ) : null}
+    </>
+  );
+}
+
+/** The description, the seller, and for buyers the safety tip, an ad and Report. */
+function About({
+  listing,
+  isOwner,
+  onReport,
+}: {
+  listing: ListingDetail;
+  isOwner: boolean;
+  onReport: () => void;
+}) {
+  const { spacing } = useTheme();
+  const posted = listing.published_at
+    ? `Posted ${timeAgo(listing.published_at)}`
+    : `Created ${timeAgo(listing.created_at)}`;
+  const saves = listing.favorites_count === 1 ? '1 save' : `${listing.favorites_count} saves`;
+
+  return (
+    <>
+      {listing.description ? <Text>{listing.description}</Text> : null}
+
+      <Text variant="small" color="textMuted">
+        {posted} · {saves}
+      </Text>
+
+      {isOwner ? <PromotionCard listing={listing} /> : null}
+
+      <SellerCard listing={listing} />
+
+      {!isOwner ? (
+        <>
+          <Notice
+            icon="shield"
+            body="Meet somewhere public on campus, like a library lobby or dining hall, and check what you're buying before you pay."
+          />
+          <ListingBanner />
+          <Pressable
+            accessibilityRole="button"
+            onPress={onReport}
+            testID="report-listing"
+            style={({ pressed }) => ({
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: spacing.sm,
+              alignSelf: 'flex-start',
+              opacity: pressed ? 0.6 : 1,
+            })}
+          >
+            <Icon name="flag" size={16} color="textSecondary" />
+            <Text variant="caption" color="textSecondary">
+              Report this listing
+            </Text>
+          </Pressable>
+        </>
+      ) : null}
+    </>
   );
 }
 

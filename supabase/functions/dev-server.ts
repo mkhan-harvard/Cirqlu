@@ -12,6 +12,8 @@
  * NEXT_PUBLIC_FUNCTIONS_URL. Routes under
  * /__fake-stripe act out what happens on Stripe's side:
  *
+ *   GET  /__fake-stripe/stripe.js            a stand-in for Stripe.js, for the web checkout
+ *   POST /__fake-stripe/confirm/:paymentIntentId  that stand-in confirms a payment
  *   POST /__fake-stripe/pay-order/:orderId   the buyer pays for an order in PaymentSheet
  *   POST /__fake-stripe/dispute-order/:orderId  the buyer's bank disputes the payment
  *   GET  /__fake-stripe/connect/setup/:id    the seller fills in Stripe's onboarding form
@@ -24,11 +26,13 @@
  */
 import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { fileURLToPath } from 'node:url';
 
 import { createClient } from '@supabase/supabase-js';
 import { Hono } from 'hono';
+import { cors } from 'hono/cors';
 
 import { createAccountApp } from './account/app.ts';
 import { createAdminApp } from './admin/app.ts';
@@ -46,8 +50,9 @@ import { createWebhookApp } from './stripe-webhook/app.ts';
 const HOST = '127.0.0.1';
 const PORT = Number(process.env.PORT ?? 54329);
 const ORIGIN = `http://${HOST}:${PORT}`;
-/** Where Stripe's onboarding form sends sellers back to. The web build by default. */
-const APP_URL = process.env.APP_URL ?? 'http://localhost:8081/';
+/** Where Stripe's onboarding form sends sellers back to: the apps, and the web build. */
+const APP_URL = process.env.APP_URL ?? 'cirqlu-dev://';
+const WEB_APP_URL = process.env.WEB_APP_URL ?? 'http://localhost:8081/';
 /** How often the scheduled job runs, like pg_cron. 0 turns it off. */
 const JOBS_INTERVAL_MS = Number(process.env.JOBS_INTERVAL_MS ?? 60_000);
 
@@ -99,6 +104,7 @@ const payments = createPaymentsApp({
   authenticate,
   publicUrl: `${ORIGIN}/functions/v1/payments`,
   appUrl: APP_URL,
+  webAppUrl: WEB_APP_URL,
 });
 const webhook = createWebhookApp({ stripe, store });
 const jobs = createJobsApp({ secret: jobsSecret, stripe, store, accounts });
@@ -137,6 +143,42 @@ const settledPayouts = new Set<string>();
 const fake = new Hono().basePath('/__fake-stripe');
 
 fake.onError((error, c) => c.json({ error: error.message }, 400));
+
+// Stripe.js for the web build's checkout (EXPO_PUBLIC_STRIPE_JS_URL), paying this Stripe.
+const stripeJs = readFileSync(
+  new URL('./_shared/fake-stripe-js.js', import.meta.url),
+  'utf8',
+).replace("'__ORIGIN__'", JSON.stringify(ORIGIN));
+fake.get('/stripe.js', (c) =>
+  c.body(stripeJs, 200, {
+    'Content-Type': 'text/javascript; charset=utf-8',
+    'Cache-Control': 'no-store',
+  }),
+);
+
+// That Stripe.js confirming a payment in the browser. Like Stripe's API, it takes the
+// PaymentIntent's client secret rather than a key.
+fake.use('/confirm/*', cors());
+fake.post('/confirm/:paymentIntentId', async (c) => {
+  const body = await c.req.json<{ client_secret?: unknown }>().catch(() => ({}));
+  const secret = 'client_secret' in body ? body.client_secret : undefined;
+  const intent = stripe.intents.get(c.req.param('paymentIntentId'));
+  if (!intent || typeof secret !== 'string' || intent.clientSecret !== secret) {
+    const error = { type: 'invalid_request_error', message: 'No such payment_intent.' };
+    return c.json({ error }, 404);
+  }
+  await deliver(await stripe.pay(intent.id));
+  const paid = stripe.intents.get(intent.id) ?? intent;
+  return c.json({
+    payment_intent: {
+      id: paid.id,
+      object: 'payment_intent',
+      status: paid.status,
+      amount: paid.amountCents,
+      currency: 'usd',
+    },
+  });
+});
 
 fake.post('/pay-order/:orderId', async (c) => {
   const { data, error } = await admin
@@ -279,7 +321,8 @@ createServer((incoming, outgoing) => {
   });
 }).listen(PORT, HOST, () => {
   console.log(`Edge Functions with a fake Stripe at ${ORIGIN}/functions/v1`);
-  console.log(`Supabase: ${supabase.url}. Stripe's onboarding returns to ${APP_URL}`);
+  console.log(`Supabase: ${supabase.url}`);
+  console.log(`Stripe's onboarding returns to ${WEB_APP_URL} (web app) or ${APP_URL} (phone apps)`);
 });
 
 if (JOBS_INTERVAL_MS > 0) {
