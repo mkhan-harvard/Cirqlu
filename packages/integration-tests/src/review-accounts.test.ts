@@ -61,12 +61,26 @@ describe('review account setup (packages/ops)', () => {
       .single();
     expect(campus).toEqual({ name: 'Cirqlu Demo', is_active: false });
 
-    // Its fees are the live ones.
+    // Its fees are the live ones: the newest schedule of an open campus. That isn't always the
+    // seeded 5% + $0.99; the console's end-to-end tests open a campus with other fees each run.
+    const columns = 'buyer_fee_bps, buyer_fee_fixed_cents, promo_fee_bps, protection_hours';
+    const { data: open } = await admin.from('campuses').select('id').eq('is_active', true);
+    const { data: live } = await admin
+      .from('fee_schedules')
+      .select(columns)
+      .in(
+        'campus_id',
+        open!.map((c) => c.id),
+      )
+      .lte('effective_from', new Date().toISOString())
+      .order('effective_from', { ascending: false })
+      .limit(1)
+      .single();
     const { data: fees } = await admin
       .from('fee_schedules')
-      .select('buyer_fee_bps, buyer_fee_fixed_cents')
+      .select(columns)
       .eq('campus_id', setup.campusId);
-    expect(fees).toEqual([{ buyer_fee_bps: 500, buyer_fee_fixed_cents: 99 }]);
+    expect(fees).toEqual([live]);
 
     // Nobody can join it; the app asks the reviewer for a password.
     const visitor = publicClient();
